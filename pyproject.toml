@@ -11,6 +11,7 @@ dependencies = ["numpy", "scipy", "scikit-image", "pymatgen", "matplotlib"]
 
 [project.optional-dependencies]
 test = ["pytest"]
+tutorials = ["jupyterlab"]
 
 [tool.setuptools]
 packages = ["brillouinzone"]

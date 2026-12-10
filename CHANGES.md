@@ -6,13 +6,15 @@ This file records every change made to the M2 code, every bug found in the 2024 
 - **B**: bugs or problems found in the 2024 code
 - **C**: design changes in the rewrite
 - **O**: open questions found along the way
+- **F**: bugs found in the rewrite itself, after it was merged
 
-The 2024 code itself (`m2_2024/`) has not been edited. Everything new is in `brillouinzone/`, `tests/`, `showcase/`, `notes/` and `docs/DOCUMENTATION.md`.
+The 2024 code itself (`m2_2024/`) has not been edited. Everything new is in `brillouinzone/`, `tests/`, `showcase/`, `tutorials/`, `notes/` and `docs/DOCUMENTATION.md`.
 
 ## Log
 
 | Date | Entries | What |
 | --- | --- | --- |
+| 2026-12-10 | R7-R8, C14, F1 | Tutorials with exercises; documentation section 3.2 rewritten and a broken table row fixed; imports moved to the top of each module; folded copies miscounted after folding twice, fixed |
 | 2026-12-10 | R3-R6, B1-B9, C1-C13, O1-O3 | Rewrite of the Brillouin zone code as the `brillouinzone` package, with tests, showcase and documentation |
 | 2026-12-10 | R1-R2 | Reorganisation of `TightBinding_Calculation.zip` into `m2_2024/` (code only), documents moved to `docs/` |
 
@@ -29,6 +31,14 @@ The 2024 code itself (`m2_2024/`) has not been edited. Everything new is in `bri
 **R5. Showcase** in `showcase/`: `make_showcase.py` computes everything and writes `SHOWCASE.md` and `figures/`.
 
 **R6. Notes** in `notes/`: `check_2024_rotation_bug.py` reproduces bug B1 with the 2024 PdCoO2 strings.
+
+**R7. Tutorials** in `tutorials/`: six Jupyter notebooks with exercises and solutions (Python basics; lattice from a .cif; shells and tight-binding; the zone; Fermi surfaces; transformations). They rebuild every showcase figure into `tutorials/my_figures/` (ignored by git). Stored without outputs to keep the repository light; all six were run end to end before committing. `tutorials/README.md` explains the setup. `pyproject.toml` gained an optional `tutorials` extra (JupyterLab), so `pip install -e ".[tutorials]"` installs everything. `.gitignore` gained `.ipynb_checkpoints/` and `tutorials/my_figures/`.
+
+**R8. Documentation fixes** in `docs/DOCUMENTATION.md`, after questions from JLo:
+- section 3.5: the row of `normal_alignment()` did not show, because the text "|cos|" contains the `|` that separates table columns. Rewritten in words. The row of `slice` was expanded;
+- section 3.2 (neighbour shells) rewritten: what a shell is, why a site has many neighbours and not three, why vectors come in ± pairs and t becomes t/2, how one shell replaces one term of the explicit 2024 formula, the 42 vectors of the PdCoO2 model, and which bands it applies to;
+- section 3.6: what `face_label`, `face_offset` and `fold_classes` mean after several folds (F1);
+- section 1 and the file table point to the tutorials.
 
 ## B. Bugs and problems found in the 2024 code
 
@@ -106,6 +116,15 @@ The 2024 code itself (`m2_2024/`) has not been edited. Everything new is in `bri
 **C12. Tests.** 44 tests: reciprocal relations, zone volume against Monte Carlo, reduction against brute force, basis independence, periodicity and gradients of tight-binding, surface inside the zone and on the iso-energy, velocity normal to the surface, area convergence, sphere area, folding (area kept, inside new zone, energies), double folding, deformation (ε(Fᵀk) on the new surface).
 
 **C13. Showcase generated from code.** `showcase/make_showcase.py` regenerates every number and figure.
+
+**C14. Imports at the top of every module.** `lattice.py`, `zone.py`, `fermisurface.py` and `plotting.py` had some `import` lines inside functions (pymatgen, scikit-image, matplotlib, and `BrillouinZone` / `fold_classes` from sibling modules). They now all sit at the top of their file, which is the Python convention and shows at a glance what each file depends on. Results are unchanged (a library is loaded once per session wherever the line is); `import brillouinzone` now loads pymatgen, scikit-image and matplotlib straight away: a few seconds the first time after a restart of the computer, about 0.5 s after that. All 44 tests pass.
+
+## F. Bugs found in the rewrite
+
+**F1. Folded copies counted against the wrong lattice after folding twice.**
+*Where:* `brillouinzone/folding.py`, `fold` and `fold_classes`.
+*What happened:* `fold` recorded as reference the lattice of the surface it was given. After a second fold that is the intermediate lattice, so `fold_classes` counted copies with respect to it, and used only the vector of the last fold. Folding PdCoO2 into 2 × 1 then 2 × 2 gave 2 copies, folding straight into 2 × 2 gave 3. Found while writing tutorial 5. Areas, positions, energies and velocities were right; only the copy labels (and the colours of `draw_surface(by="label")` and `draw_cut(by="label")`) were affected. Nothing in the showcase folds twice, so its figures were not affected.
+*Fix:* `fold` keeps the lattice from before the first fold as reference, and `fold_classes` uses the total vector each triangle was moved by (`face_offset`). `test_fold_twice_equals_fold_once` now also checks that both routes give the same copies; it fails with the old code and passes with the new.
 
 ## Not ported from 2024
 
