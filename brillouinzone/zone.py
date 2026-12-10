@@ -16,14 +16,14 @@ from __future__ import annotations
 import itertools
 
 import numpy as np
+from pymatgen.core import Lattice
+from scipy.spatial import HalfspaceIntersection
 
 
 class BrillouinZone:
     """First Brillouin zone of the reciprocal lattice whose primitive vectors are the rows of ``B``."""
 
     def __init__(self, B, tol: float = 1e-9):
-        from pymatgen.core import Lattice
-
         self.B = np.array(B, dtype=float)
         self.tol = tol
         rl = Lattice(self.B)
@@ -113,8 +113,6 @@ class BrillouinZone:
 
     def cross_section(self, normal=(0, 0, 1), offset: float = 0.0) -> np.ndarray:
         """Polygon (ordered 3D vertices) where the plane k.normal = offset cuts the zone."""
-        from scipy.spatial import HalfspaceIntersection
-
         nrm = np.asarray(normal, dtype=float)
         nrm = nrm / np.linalg.norm(nrm)
         u, v = _plane_basis(nrm)

@@ -1,13 +1,16 @@
 """Matplotlib helpers to draw zones, Fermi surfaces and their cuts."""
 from __future__ import annotations
 
+import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.collections import LineCollection
+from mpl_toolkits.mplot3d.art3d import Poly3DCollection
+
+from .folding import fold_classes
 
 
 def draw_zone(ax, bz, color="k", alpha=0.08, edge_alpha=0.6, lw=0.8, offset=(0, 0, 0)):
     """Draw a Brillouin zone (``BrillouinZone``) on a 3D axis."""
-    from mpl_toolkits.mplot3d.art3d import Poly3DCollection
-
     off = np.asarray(offset, float)
     polys = [f + off for f in bz.faces]
     pc = Poly3DCollection(polys, facecolor=color, alpha=alpha, edgecolor="none")
@@ -23,15 +26,11 @@ def draw_surface(ax, fs, color="tab:red", alpha=0.9, by=None, cmap="tab10", lw=0
     ``by`` can be None (one colour), 'label' (folded copy), 'velocity' (|v|),
     or an array with one value per triangle.
     """
-    import matplotlib.pyplot as plt
-    from mpl_toolkits.mplot3d.art3d import Poly3DCollection
-
     tri = fs.triangles
     if by is None:
         fc = color
     else:
         if isinstance(by, str) and by == "label":
-            from .folding import fold_classes
             vals = fold_classes(fs).astype(float)
             norm = plt.Normalize(0, max(10, vals.max() + 1))
         elif isinstance(by, str) and by == "velocity":
@@ -62,9 +61,6 @@ def draw_cut(ax, fs=None, bz=None, normal=(0, 0, 1), offset=0.0, color="tab:red"
 
     Only planes perpendicular to z are drawn in (k_x, k_y) coordinates.
     """
-    import matplotlib.pyplot as plt
-    from matplotlib.collections import LineCollection
-
     if bz is not None:
         poly = bz.cross_section(normal, offset)
         if len(poly):
@@ -73,7 +69,6 @@ def draw_cut(ax, fs=None, bz=None, normal=(0, 0, 1), offset=0.0, color="tab:red"
     if fs is not None:
         segs = fs.slice(normal, offset)
         if by == "label" and len(segs):
-            from .folding import fold_classes
             # colour each segment by the class of the triangle it came from
             cls = _segment_classes(fs, normal, offset, fold_classes(fs))
             cols = plt.get_cmap(cmap)(cls % 10)

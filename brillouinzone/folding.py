@@ -42,20 +42,25 @@ def fold(fs: FermiSurface, superlattice: BravaisLattice) -> FermiSurface:
     offset = offset_new + old_offset
     out = FermiSurface(v, f, superlattice, fs.dispersion, fs.level,
                        face_offset=offset, face_label=n, filling=fs.filling)
-    out.parent_lattice = fs.lattice
+    # the lattice before any folding: copies are counted with respect to it, even after
+    # folding twice (CHANGES.md F1)
+    parent = getattr(fs, "parent_lattice", None)
+    out.parent_lattice = fs.lattice if parent is None else parent
     return out
 
 
 def fold_classes(fs: FermiSurface) -> np.ndarray:
     """Integer class (0..N-1) of each triangle of a folded surface.
 
-    Two labels G' are the same folded copy when they differ by a reciprocal
-    vector of the original lattice. Returns an int array of length len(fs.faces).
+    Each triangle was moved by a total vector G' (``face_offset``, summed over
+    every fold). Two triangles are in the same folded copy when their G' differ
+    by a reciprocal vector of the original lattice, the one before the first
+    fold. Returns an int array of length len(fs.faces).
     """
     parent = getattr(fs, "parent_lattice", None)
     if parent is None:
         return np.zeros(len(fs.faces), int)
-    G = fs.face_label @ fs.lattice.B
+    G = fs.face_offset                            # total Cartesian vector each triangle was moved by
     frac = G @ np.linalg.inv(parent.B)            # coordinates in the original reciprocal basis
     frac = np.round(frac - np.floor(frac + 1e-6), 6) % 1.0
     _, cls = np.unique(frac, axis=0, return_inverse=True)

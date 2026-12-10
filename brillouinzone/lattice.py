@@ -19,6 +19,10 @@ import warnings
 from dataclasses import dataclass, field
 
 import numpy as np
+from pymatgen.core import Lattice, Structure
+from pymatgen.symmetry.analyzer import SpacegroupAnalyzer
+
+from .zone import BrillouinZone
 
 TWO_PI = 2.0 * np.pi
 
@@ -61,7 +65,6 @@ class BravaisLattice:
     def bz(self):
         """The first Brillouin zone (computed once, then cached)."""
         if self._bz is None:
-            from .zone import BrillouinZone
             self._bz = BrillouinZone(self.B)
         return self._bz
 
@@ -177,8 +180,6 @@ class Crystal:
     """
 
     def __init__(self, structure, name: str = "", symprec: float = 0.01):
-        from pymatgen.symmetry.analyzer import SpacegroupAnalyzer
-
         sga = SpacegroupAnalyzer(structure, symprec=symprec)
         conv = sga.get_conventional_standard_structure()
         prim = conv.get_primitive_structure()   # keeps the conventional frame
@@ -194,8 +195,6 @@ class Crystal:
 
     @classmethod
     def from_cif(cls, path, name: str = "", symprec: float = 0.01) -> "Crystal":
-        from pymatgen.core import Structure
-
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")   # pymatgen warns about rounding in many MP files
             s = Structure.from_file(str(path))
@@ -222,8 +221,6 @@ class Crystal:
 # ----------------------------------------------------------------- helpers
 def _lll(A) -> np.ndarray:
     """LLL-reduced basis of the lattice spanned by the rows of A (same lattice, shorter vectors)."""
-    from pymatgen.core import Lattice
-
     return Lattice(A).get_lll_reduced_lattice().matrix.copy()
 
 
