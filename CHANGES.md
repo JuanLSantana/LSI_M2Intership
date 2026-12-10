@@ -1,0 +1,122 @@
+# Change registry
+
+This file records every change made to the M2 code, every bug found in the 2024 code and how it was handled, and every decision that changes behaviour. Entries are numbered so they can be referred to from the code and the documentation:
+
+- **R**: repository and file organisation
+- **B**: bugs or problems found in the 2024 code
+- **C**: design changes in the rewrite
+- **O**: open questions found along the way
+
+The 2024 code itself (`m2_2024/`) has not been edited. Everything new is in `brillouinzone/`, `tests/`, `showcase/`, `notes/` and `docs/DOCUMENTATION.md`.
+
+## Log
+
+| Date | Entries | What |
+| --- | --- | --- |
+| 2026-12-10 | R3-R6, B1-B9, C1-C13, O1-O3 | Rewrite of the Brillouin zone code as the `brillouinzone` package, with tests, showcase and documentation |
+| 2026-12-10 | R1-R2 | Reorganisation of `TightBinding_Calculation.zip` into `m2_2024/` (code only), documents moved to `docs/` |
+
+## R. Repository and files
+
+**R1. Code-only archive of the 2024 work.** Every distinct script of `TightBinding_Calculation.zip` was copied, unchanged, into `m2_2024/` (core code, examples, secondary). Figures, measurement plots, decks, generated arrays, empty files and duplicates were left out. `m2_2024/path_map.tsv` gives the original location of every file. 290 MB became 0.6 MB.
+
+**R2. Documents moved.** The report, the PyMatGen note and the defence slides moved from the repository root to `docs/`. `Brillouin_Zone_with_PyMatGen (2).pdf` was renamed `Brillouin_Zone_with_PyMatGen.pdf`.
+
+**R3. New package `brillouinzone/`** at the repository root, installable with `pip install -e .` (`pyproject.toml`). It does not share code with `m2_2024/brillouinzone/`; the old folder is kept as a record.
+
+**R4. Tests** in `tests/` (44 tests, run with `pytest`). They use the .cif files of `m2_2024/examples/cif_files/`.
+
+**R5. Showcase** in `showcase/`: `make_showcase.py` computes everything and writes `SHOWCASE.md` and `figures/`.
+
+**R6. Notes** in `notes/`: `check_2024_rotation_bug.py` reproduces bug B1 with the 2024 PdCoO2 strings.
+
+## B. Bugs and problems found in the 2024 code
+
+**B1. Velocities evaluated on a rotated dispersion (the "90° rotation").**
+*Where:* `m2_2024/brillouinzone/Overrides_for_testing.py`, `dispersion_grid` and `marching_cube`; same in `examples/3_fermi_surface_in_bz/Marching_Cubes_No_Surface_Fix.py`.
+*What happened:* the PdCoO2 tight-binding strings were written with a nearest neighbour along y (`cos(a*ky)`), but pymatgen's frame puts it along x. The 2024 hopping vectors are therefore not lattice vectors of the .cif lattice, and the dispersion is not periodic on its zone. Rotating the grid by 90° before evaluating the energy fixed the surface, which is why it "worked for every dispersion" (for the tetragonal cuprates 90° is a symmetry, so nothing changed). But the Fermi points were mapped to k-space without the rotation and the velocities were evaluated with the unrotated function, so for PdCoO2 the velocities belong to a different point of the band.
+*Evidence:* `notes/check_2024_rotation_bug.py` (2024 PdCoO2 parameters, t_z = 0.01, t_z' = 0.005, resolution 48):
+- 2024 hopping vectors are lattice vectors: False as written, True after the 90° rotation;
+- angle between the 2024 velocity and the correct one: median 5.2°, maximum 8.0°;
+- in-plane speed: median error 6.0%;
+- v_z, which drives c-axis transport: rms of the error 0.0202 against an rms v_z of 0.0701 (about 29%), correlation 0.959.
+*Fix:* hoppings are now attached to integer lattice vectors read from the .cif lattice (C7). The energy, the surface and the velocities all come from one function, so they cannot disagree. Test: `test_velocity_normal_to_surface` (median |cos(normal, v)| > 0.9999).
+
+**B2. Translating vertices tore triangles apart.**
+*Where:* `translation_to_1stBZ` (all copies), called on marching-cubes vertices.
+*What happened:* each vertex was moved into the first zone separately. Two ends of an edge on either side of a zone face moved by different reciprocal vectors, so triangles stretched across the zone, as the 2024 slides note ("faces screwed up"). Areas had to be computed before translating for this reason.
+*Fix:* whole triangles are moved, by the vector that brings their centroid into the zone; shared vertices are duplicated when neighbouring triangles move differently (`move_faces_into_zone`, C8). Tests: `test_surface_inside_zone`, `test_area_same_in_cell_or_zone`.
+
+**B3. The packaged class could not run.**
+*Where:* `m2_2024/brillouinzone/brillouinzone.py`.
+*What happened:* `translation_to_1stBZ` loops `for vertex in self.prim` (a pymatgen `Structure`, so it iterates over atoms, not zone vertices) and calls `self.generate_point_cloud(bz_vertices, n_points=...)` although the method takes only `n_points`. `translation_to_1stBZ_respecting_faces` calls `np.concatenate(scrambled_index, indexes[...])` with the wrong arguments and compares two arrays with `if not(...)`.
+*Fix:* not ported; replaced by `BrillouinZone.reduce` and `move_faces_into_zone`.
+
+**B4. Functions ignored their `cif_file` argument.**
+*Where:* `BZ_mesh` and `fermi_surface` in `examples/3_fermi_surface_in_bz/Marching_Cubes_No_Surface_Fix.py` (and copies) overwrite the argument with `"cif_files/CoPdO2_Prim_Cell.cif"`.
+*Fix:* `Crystal.from_cif(path)` is the only entry point; nothing is hard-coded.
+
+**B5. Grid points counted twice on the period boundary.**
+*Where:* `np.linspace(-0.5, 0.5, n)` in every fractional-space grid.
+*What happened:* both ends of the period are sampled, so the boundary layer appears twice and surfaces crossing it are duplicated (the 2024 deck asks "repeated triangles?").
+*Fix:* the grid is `arange(n)/n - 1/2` (no duplicate) and is closed by copying the first layer after the last (`np.pad(mode="wrap")`) only for marching cubes (C6).
+
+**B6. Lattice constants typed by hand.**
+*Where:* the cuprate and PdCoO2 parameter dictionaries (`"a": 2.86`, `"c": 17.87`, Nd-LSCO `"a": 3.75`...).
+*What happened:* the 2024 deck records that Nd-LSCO results were wrong until a and c were taken from the .cif (a = 3.99 Å, c = 12.51 Å instead of 3.75 and 13.2).
+*Fix:* every length comes from the .cif lattice; there is no separate a, b, c to type.
+
+**B7. pymatgen's primitive cell orientation is not stable between versions.**
+*What happened:* in 2024, `get_primitive_standard_structure()` gave PdCoO2 primitive vectors with c along z (as printed in the PyMatGen note). pymatgen 2026.12.3 returns them in a different frame (first vector (6.015, -1.432, 0)), while the conventional standard cell is unchanged. Code that relies on the primitive standard frame silently changes orientation with the pymatgen version.
+*Fix:* the package uses the conventional standard cell's frame and builds the primitive vectors in that frame (C2). Test: `test_primitive_is_in_conventional_frame`, `test_pdcoo2_nearest_neighbour_along_x`.
+
+**B8. Points far from the zone were silently dropped, and translation was very slow.**
+*Where:* `translation_to_1stBZ` (all copies).
+*What happened:* only zone copies with |n_i| <= 4 are searched; a point outside them is never found and is left out of the result without a warning. Every copy needs a new Delaunay triangulation. Run on PdCoO2 with three points (one at Γ-like position, one shifted by 6 b1, one by 3 b2), the 2024 function returned 2 points and took 259 s.
+*Fix:* `BrillouinZone.reduce` finds the nearest reciprocal lattice point for any k, with no range limit, vectorised (200,000 points in about 0.3 s). Tests: `test_reduce_lands_inside_and_differs_by_G`, `test_reduce_is_closest_image`.
+
+**B9. "Marching cubes fails on small spheres" (log of 5 July 2024).**
+*What happened:* not a bug in marching cubes. The area error grows like (h/r)² with grid step h and radius r. With the 2024 resolutions a small pocket spanned only 2 or 3 grid steps.
+*Fix:* none needed; the showcase (section 7) gives the error table and the documentation gives a rule for choosing the resolution. Test: `test_small_sphere_area`.
+
+## C. Design changes in the rewrite
+
+**C1. No dependence on `cuprates_transport`.** The package uses numpy, scipy, scikit-image, matplotlib and pymatgen only. Its outputs are plain arrays (vertices, triangles, areas, vertex weights, velocities) for the group's new conductivity code. Nothing of the conductivity work was ported.
+
+**C2. One Cartesian frame: pymatgen's conventional standard cell.** `Crystal` takes `get_conventional_standard_structure()`, then `get_primitive_structure()` on it (which keeps the frame), then an LLL reduction and, if needed, flips the third vector so the basis is right-handed. For hexagonal and rhombohedral crystals c is along z and the nearest in-plane neighbour along x. See B7.
+
+**C3. `BravaisLattice` as the central object.** It holds the primitive vectors (rows of A), gives B with the 2π factor (A·Bᵀ = 2π·1), the zone, neighbour shells, and three transformations: `supercell(M)` (new periodicity), `deformed(F)` (strain, shear, rotation) and `with_basis(U)` (other primitive vectors, same lattice).
+
+**C4. The zone as a set of inequalities.** The first zone is stored as the short list of reciprocal vectors G whose bisecting planes form its faces; k is inside when k·G <= |G|²/2 for all of them. This replaces the Delaunay triangulation of a point cloud interpolated between vertices. Face polygons for plotting still come from pymatgen's `get_wigner_seitz_cell`.
+
+**C5. Reduction into the zone by nearest lattice point.** `reduce(k)` rounds k in an LLL-reduced reciprocal basis, then picks the closest of the 27 neighbouring lattice points (repeated until stable). It returns the integer coordinates n of the subtracted vector in the basis B, so k = k_reduced + n·B exactly.
+
+**C6. Periodic fractional grid.** The dispersion is sampled on f in [-1/2, 1/2)³ in the reciprocal basis (one full period for any cell shape) and closed periodically for marching cubes. This keeps the 2024 fractional-space idea and removes B5.
+
+**C7. Tight-binding convention.** ε(k) = onsite + Σ_R t_R cos(k·R), summed over all R in a shell, both R and −R. A 2024 string listing each ±R pair once, `t*(cos(k·R1)+cos(k·R2)+cos(k·R3))`, equals (t/2)·Σ over the 6 vectors, so **t_new = t_old / 2** for PdCoO2-style strings. For the 2024 cuprate strings (`-2*t*(cos(a*kx)+cos(b*ky))`, `-4*tp*cos*cos`, ...) the shell values are −t, −t', −t'', −t'''. The 2024 PdCoO2 strings had `+mu`, the cuprate ones `-mu`; set `onsite` accordingly. Overall energy scales (−789 meV, 420 meV, 160 meV) multiply everything.
+
+**C8. Surfaces moved into the zone triangle by triangle.** See B2. A triangle cut by a zone face sticks out of the zone by less than one grid step; the total area is unchanged.
+
+**C9. Velocities.** Analytic gradient for `TightBinding`; central finite differences (step 1e-5 Å⁻¹) for `FunctionDispersion` unless a gradient function is given. Units: energy × Å (divide by ħ for a velocity).
+
+**C10. Folding (new).** `fold(fs, superlattice)` moves the triangles into the zone of a sublattice and records, per triangle, the vector it was moved by. `fold_classes` groups triangles into the |det M| folded copies. Energies and velocities of a folded surface are evaluated where the dispersion was computed, so they stay correct. Pure relabelling: no gaps are opened (O2).
+
+**C11. Electron counting.** `FermiSurface.filling` (fraction of the grid below the level) and `level_for_electrons` (level for a given number of electrons per primitive cell, spin included). They checked the cuprate conversions: NCCO gives 1.172 electrons per Cu (x = 0.17) and Nd-LSCO 0.765 (p = 0.235).
+
+**C12. Tests.** 44 tests: reciprocal relations, zone volume against Monte Carlo, reduction against brute force, basis independence, periodicity and gradients of tight-binding, surface inside the zone and on the iso-energy, velocity normal to the surface, area convergence, sphere area, folding (area kept, inside new zone, energies), double folding, deformation (ε(Fᵀk) on the new surface).
+
+**C13. Showcase generated from code.** `showcase/make_showcase.py` regenerates every number and figure.
+
+## Not ported from 2024
+
+- Everything that needs `cuprates_transport` (conductivity, ADMR, the `BandStructure` subclass). Kept in `m2_2024/secondary/` for reference.
+- ConvexHull re-meshing after translation (abandoned in 2024 itself).
+- The irreducible-zone experiments and the high-symmetry band-diagram plots (`examples/1_bz_from_cif/Visualizing_High_Symm_Points_and_Clipping.py`). A band-structure path tool could be added later with pymatgen's `HighSymmKpath`.
+
+## O. Open questions found along the way
+
+**O1. PdCoO2 filling with the 2024 parameters.** With the 2024 PdCoO2 hoppings and μ = −0.35 the band holds 0.725 electrons per Pd at ε = 0, not 1. One electron per Pd needs ε_F = +569 meV with the same hoppings. Either μ in 2024 meant something else, or the fit needs revisiting.
+
+**O2. Folding with gaps.** Real reconstruction opens gaps where folded sheets cross. That needs a coupling between k and k + Q (a matrix Hamiltonian). Not implemented; it is a physics choice.
+
+**O3. PdCrO2 magnetic cell.** The showcase uses the in-plane √3 × √3 cell of 120° order. The actual magnetic cell of PdCrO2, including its stacking along c, must be taken from the literature before folding for PdCrO2.
