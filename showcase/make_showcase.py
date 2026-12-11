@@ -12,6 +12,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
+import skimage.measure  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -131,11 +132,10 @@ for a in fig.axes:
 md.append(f"![Reduction]({save(fig, '02_reduce.png')})\n")
 
 # free-electron sphere folded into the PdCoO2 zone (the 2024 'complicated Fermi surface' figure)
-from skimage.measure import marching_cubes  # noqa: E402
 r0 = 1.35 * bz.inradius * 2.2
 g = np.linspace(-1.1 * r0, 1.1 * r0, 90)
 X = np.stack(np.meshgrid(g, g, g, indexing="ij"), -1)
-v, f, _, _ = marching_cubes(np.sum(X ** 2, -1), level=r0 ** 2, spacing=(g[1] - g[0],) * 3)
+v, f, _, _ = skimage.measure.marching_cubes(np.sum(X ** 2, -1), level=r0 ** 2, spacing=(g[1] - g[0],) * 3)
 v = v + g[0]
 free = bzp.FunctionDispersion(pd.lattice, lambda q: np.sum(q ** 2, -1), velocity=lambda q: 2 * q)
 sphere = bzp.FermiSurface(v, f, pd.lattice, free, r0 ** 2)

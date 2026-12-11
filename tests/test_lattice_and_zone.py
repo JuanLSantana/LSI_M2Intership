@@ -1,7 +1,9 @@
 import numpy as np
 import pytest
+import scipy.spatial
 
 import brillouinzone as bzp
+from brillouinzone import plotting
 
 
 def test_reciprocal_relation(crystal):
@@ -93,3 +95,25 @@ def test_supercell_and_deformation(pdcoo2):
     assert np.allclose(d.B, lat.B @ np.linalg.inv(F))
     with pytest.raises(ValueError):
         lat.supercell([[1, 0.5, 0], [0, 1, 0], [0, 0, 1]])
+
+
+def test_points_in_cell_are_the_centring_vectors(crystal):
+    """Conventional cell: N = volume ratio lattice points, coordinates in [0, 1), (0, 0, 0) first."""
+    pts = crystal.lattice.points_in_cell(crystal.conventional)
+    N = round(crystal.conventional.volume / crystal.lattice.volume)
+    assert len(pts) == N
+    g = crystal.conventional.to_fractional(pts)
+    assert np.all(g > -1e-9) and np.all(g < 1 - 1e-9)
+    assert np.allclose(pts[0], 0)
+    n = crystal.lattice.to_fractional(pts)
+    assert np.allclose(n, np.rint(n))                 # they are lattice points
+
+
+def test_primitive_pieces_fill_the_conventional_cell(crystal):
+    """Each of the N primitive cells contributes exactly one primitive volume; together they fill the cell."""
+    pieces = plotting.primitive_pieces(crystal.lattice, crystal.conventional)
+    N = round(crystal.conventional.volume / crystal.lattice.volume)
+    vol = np.zeros(N)
+    for verts, copy in pieces:
+        vol[copy] += scipy.spatial.ConvexHull(verts).volume
+    assert np.allclose(vol, crystal.lattice.volume, rtol=1e-6)

@@ -16,8 +16,8 @@ from __future__ import annotations
 import itertools
 
 import numpy as np
-from pymatgen.core import Lattice
-from scipy.spatial import HalfspaceIntersection
+import pymatgen.core
+import scipy.spatial
 
 
 class BrillouinZone:
@@ -26,7 +26,7 @@ class BrillouinZone:
     def __init__(self, B, tol: float = 1e-9):
         self.B = np.array(B, dtype=float)
         self.tol = tol
-        rl = Lattice(self.B)
+        rl = pymatgen.core.Lattice(self.B)
         self.B_reduced = rl.get_lll_reduced_lattice().matrix.copy()
         self._B_reduced_inv = np.linalg.inv(self.B_reduced)
         self._B_inv = np.linalg.inv(self.B)
@@ -120,7 +120,7 @@ class BrillouinZone:
         # constraint (G.u) x + (G.v) y - (|G|^2/2 - G.p0) <= 0
         hs = np.column_stack([self.G @ u, self.G @ v, -(self._half_G2 - self.G @ p0)])
         try:
-            hi = HalfspaceIntersection(hs, np.zeros(2))
+            hi = scipy.spatial.HalfspaceIntersection(hs, np.zeros(2))
         except Exception:
             return np.empty((0, 3))
         pts = hi.intersections

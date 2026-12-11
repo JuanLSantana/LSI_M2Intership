@@ -7,7 +7,7 @@
 ```bash
 pip install -e .            # numpy, scipy, scikit-image, matplotlib, pymatgen
 pip install pytest
-pytest                      # 44 tests, a few seconds
+pytest                      # 54 tests, a few seconds
 python showcase/make_showcase.py   # regenerates showcase/SHOWCASE.md and its figures
 ```
 
@@ -45,6 +45,7 @@ folded = bzp.fold(fs, new)
 | Dispersion | ε(k) = onsite + Σ_R t_R cos(k·R), summed over every hopping vector, R and −R both included. |
 | Velocities | ∇_k ε in energy × Å. Divide by ħ for a velocity. |
 | Electron count | 2 × (fraction of the zone with ε < level): one spin-degenerate band holds 0 to 2 electrons per primitive cell. |
+| Names | Outside libraries are written with their full names in the code (`pymatgen.core.Structure`, `skimage.measure.marching_cubes`, `scipy.spatial.ConvexHull`); only `np` and `plt` are abbreviated. Attributes that hold pymatgen objects start with `pmg_`. Every other name is defined in this package. |
 
 Converting a 2024 dispersion string: a term `t*(cos(k·R1) + cos(k·R2) + cos(k·R3))` that lists each ±R once becomes shell value `t/2`. Cuprate strings `-2*t*(cos(a*kx)+cos(b*ky))`, `-4*tp*cos(a*kx)*cos(b*ky)`, `-2*tpp*(cos(2a kx)+cos(2b ky))` become shell values −t, −t', −t''. Watch the sign of μ: PdCoO2 strings had `mu + ...` (onsite = +μ), cuprate strings `-mu - ...` (onsite = −μ). Multiply everything by the energy scale.
 
@@ -52,14 +53,24 @@ Converting a 2024 dispersion string: a term `t*(cos(k·R1) + cos(k·R2) + cos(k�
 
 ### 3.1 From .cif to lattice (`lattice.py`)
 
-`Crystal.from_cif(path)`:
+`Crystal.from_cif(path)` is a classmethod: called on the class with a path, it reads the file and returns `Crystal(pmg_structure)`. In all:
 
-1. reads the file with pymatgen (`Structure.from_file`);
-2. finds the space group (`SpacegroupAnalyzer`, `symprec=0.01` by default) and takes the conventional standard cell;
+1. reads the file with pymatgen (`pymatgen.core.Structure.from_file`);
+2. finds the space group (`pymatgen.symmetry.analyzer.SpacegroupAnalyzer`, `symprec=0.01` by default) and takes the conventional standard cell;
 3. finds the primitive cell of that structure with `get_primitive_structure()`, which keeps the Cartesian frame;
-4. LLL-reduces the primitive vectors and makes the basis right-handed.
+4. LLL-reduces the primitive vectors (short and nearly orthogonal: small integer searches, regular Fermi-surface grids) and makes the basis right-handed.
 
-The result: `crystal.lattice` (primitive `BravaisLattice`), `crystal.conventional` (conventional `BravaisLattice`), `crystal.structure` (pymatgen structure), `crystal.spacegroup`, `crystal.formula`.
+The result:
+
+| Attribute | What it is |
+| --- | --- |
+| `crystal.lattice` | Primitive lattice, a `BravaisLattice`. Everything else in the package uses it. |
+| `crystal.conventional` | Conventional lattice, a `BravaisLattice`, same frame |
+| `crystal.spacegroup`, `crystal.formula`, `crystal.name`, `crystal.n_atoms_primitive` | Labels |
+| `crystal.pmg_conventional` | pymatgen `Structure` of the conventional cell, with its atoms. Its `.lattice` is a pymatgen `Lattice`, not a `BravaisLattice`; use it for the cell constants (`.lattice.a`, `.lattice.c`). |
+| `crystal.pmg_primitive` | pymatgen `Structure` of the primitive cell, before the LLL reduction |
+
+`BravaisLattice` methods for real-space vectors: `to_cartesian(n)` (n·A), `to_fractional(r)` (the coordinates f with r = f·A, for any Cartesian r; whole numbers exactly when r is a lattice vector), `lattice_vectors(max_length)`, `shells(max_length)`, `is_sublattice_of(other)`, and `points_in_cell(cell)`: the N lattice points inside one cell of a larger cell of the same lattice (N = volume ratio), e.g. the centring vectors of the conventional cell, `crystal.lattice.points_in_cell(crystal.conventional)`.
 
 Why not `get_primitive_standard_structure()` as in 2024: its orientation changed between pymatgen versions (CHANGES.md B7).
 
@@ -184,6 +195,8 @@ This is pure relabelling: bands are not coupled and no gaps open (CHANGES.md O2)
 
 `draw_zone(ax3d, bz)`, `draw_surface(ax3d, fs, by=None | "label" | "velocity" | array)`, `equal_3d(ax3d, radius)`, `draw_cut(ax2d, fs, bz, normal, offset, by="label")` for a k_z = 0 cut with the zone section. See `showcase/make_showcase.py` for complete examples.
 
+Real-space cells: `draw_cell(ax3d, A, origin)` draws the cell spanned by the rows of `A`. `draw_primitive_in_conventional(ax3d, crystal, pieces=False)` shows the conventional cell as N primitive cells: drawn whole from the N lattice points of the conventional cell (`pieces=False`), or cut into the parts that fill the conventional cell, one colour per primitive cell (`pieces=True`, pieces from `primitive_pieces(lattice, cell)`; each colour adds up to one primitive volume, tested). Tutorial 1, section 4b.
+
 ## 4. Checks you can rely on
 
 All in `tests/`, run on the five .cif files where relevant:
@@ -194,6 +207,7 @@ All in `tests/`, run on the five .cif files where relevant:
 - zone independent of the choice of primitive vectors;
 - tight-binding periodic under any G; analytic gradient equals finite differences;
 - Fermi surface inside the zone; vertices on the iso-energy to 0.2% of the bandwidth; velocities normal to the surface (median |cos| > 0.9999); area converged to 0.2%; same area in the cell and in the zone; sphere of radius r has area 4πr² to 1%;
+- cells: the conventional cell holds as many lattice points as the volume ratio, and its primitive pieces add up to one primitive volume per colour and fill it exactly;
 - folding: area kept, all triangles in the new zone, energies still on the surface, at most N copies, folding twice = once;
 - deformation: ε(Fᵀk) = level on the deformed surface; electron count unchanged.
 
@@ -216,7 +230,7 @@ All in `tests/`, run on the five .cif files where relevant:
 | `brillouinzone/fermisurface.py` | `FermiSurface`, `fermi_surface`, `move_faces_into_zone`, `level_for_electrons` |
 | `brillouinzone/folding.py` | `fold`, `fold_classes`, `supercell_matrix_2d` |
 | `brillouinzone/plotting.py` | Matplotlib helpers |
-| `tests/` | 44 tests |
+| `tests/` | 54 tests |
 | `showcase/` | `make_showcase.py`, `SHOWCASE.md`, `figures/` |
 | `tutorials/` | Six notebooks with exercises (`README.md` for setup) |
 | `notes/check_2024_rotation_bug.py` | Reproduces CHANGES.md B1 |
