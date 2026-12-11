@@ -12,13 +12,23 @@ Conventions used everywhere in the package
   structure (for hexagonal and rhombohedral crystals: c along z, nearest
   in-plane neighbour along x). The primitive vectors are expressed in that same
   frame. See CHANGES.md (C2) for why the primitive standard structure is not used.
+
+Names: anything that comes from pymatgen is written with its full name
+(``pymatgen.core.Structure``...), and the attributes of ``Crystal`` that hold
+pymatgen objects start with ``pmg_``. Everything else is defined in this
+package (CHANGES.md C15).
 """
 from __future__ import annotations
 
+import itertools
 import warnings
 from dataclasses import dataclass, field
 
 import numpy as np
+import pymatgen.core
+import pymatgen.symmetry.analyzer
+
+from .zone import BrillouinZone
 
 TWO_PI = 2.0 * np.pi
 
@@ -61,7 +71,6 @@ class BravaisLattice:
     def bz(self):
         """The first Brillouin zone (computed once, then cached)."""
         if self._bz is None:
-            from .zone import BrillouinZone
             self._bz = BrillouinZone(self.B)
         return self._bz
 
@@ -148,6 +157,32 @@ class BravaisLattice:
         n = other.to_fractional(self.A)
         return bool(np.allclose(n, np.rint(n), atol=1e-6))
 
+    def points_in_cell(self, cell: "BravaisLattice") -> np.ndarray:
+        """Points of this lattice inside one cell of ``cell``, a larger cell of the same lattice.
+
+        Typical use: ``crystal.lattice.points_in_cell(crystal.conventional)``.
+        Returns the Cartesian positions (N, 3), N = cell.volume / self.volume,
+        of the lattice points whose coordinates in the basis ``cell.A`` are in
+        [0, 1). For a body-centred cell: the corner (0, 0, 0) and the centre.
+        Each one is the origin of one primitive cell; together those N
+        primitive cells have the volume of ``cell``.
+        """
+        if not cell.is_sublattice_of(self):
+            raise ValueError("cell must be made of vectors of this lattice (a supercell or the conventional cell)")
+        M = np.rint(self.to_fractional(cell.A)).astype(int)      # cell.A = M @ self.A
+        corners = np.array(list(itertools.product((0, 1), repeat=3))) @ M
+        lo, hi = corners.min(axis=0), corners.max(axis=0)
+        n = np.array(list(itertools.product(*[range(a, b + 1) for a, b in zip(lo, hi)])))
+        g = cell.to_fractional(self.to_cartesian(n))              # coordinates in the cell's basis
+        inside = np.all((g > -1e-9) & (g < 1 - 1e-9), axis=1)
+        g = g[inside]
+        order = np.lexsort(np.round(g, 6).T[::-1])                # sorted, (0, 0, 0) first
+        points = self.to_cartesian(n[inside][order])
+        expected = round(cell.volume / self.volume)
+        if len(points) != expected:
+            raise RuntimeError(f"found {len(points)} points, expected {expected}")
+        return points
+
     def __repr__(self):
         return f"BravaisLattice({self.name!r}, volume={self.volume:.4f} A^3)"
 
@@ -168,23 +203,31 @@ class Shell:
 class Crystal:
     """A crystal read from a .cif file.
 
-    Attributes
-    ----------
-    structure : pymatgen ``Structure`` (conventional standard cell)
-    lattice   : ``BravaisLattice`` of the primitive cell, in the conventional frame
+    Attributes defined by this package
+    ----------------------------------
+    lattice      : ``BravaisLattice`` of the primitive cell, in the conventional frame.
+                   This is the lattice everything else uses.
     conventional : ``BravaisLattice`` of the conventional cell (same frame)
-    spacegroup : Hermann-Mauguin symbol, e.g. 'R-3m'
+    spacegroup   : Hermann-Mauguin symbol, e.g. 'R-3m'
+    formula, name, n_atoms_primitive
+
+    pymatgen objects (names start with ``pmg_``)
+    --------------------------------------------
+    pmg_conventional : ``pymatgen.core.Structure`` of the conventional standard cell
+                       (atoms included). ``pmg_conventional.lattice`` is a pymatgen
+                       ``Lattice``, not a ``BravaisLattice``.
+    pmg_primitive    : ``pymatgen.core.Structure`` of the primitive cell, before the
+                       LLL reduction of ``lattice``.
     """
 
-    def __init__(self, structure, name: str = "", symprec: float = 0.01):
-        from pymatgen.symmetry.analyzer import SpacegroupAnalyzer
-
-        sga = SpacegroupAnalyzer(structure, symprec=symprec)
-        conv = sga.get_conventional_standard_structure()
+    def __init__(self, pmg_structure, name: str = "", symprec: float = 0.01):
+        """Build from a ``pymatgen.core.Structure`` (use ``Crystal.from_cif`` to start from a file)."""
+        analyzer = pymatgen.symmetry.analyzer.SpacegroupAnalyzer(pmg_structure, symprec=symprec)
+        conv = analyzer.get_conventional_standard_structure()
         prim = conv.get_primitive_structure()   # keeps the conventional frame
-        self.structure = conv
-        self.primitive_structure = prim
-        self.spacegroup = sga.get_space_group_symbol()
+        self.pmg_conventional = conv
+        self.pmg_primitive = prim
+        self.spacegroup = analyzer.get_space_group_symbol()
         self.formula = conv.composition.reduced_formula
         self.name = name or self.formula
         A = _lll(prim.lattice.matrix)
@@ -194,23 +237,27 @@ class Crystal:
 
     @classmethod
     def from_cif(cls, path, name: str = "", symprec: float = 0.01) -> "Crystal":
-        from pymatgen.core import Structure
+        """Read a .cif file and build the Crystal.
 
+        Called as ``Crystal.from_cif(path)``. Because of ``@classmethod``, Python
+        passes the class itself as the first argument ``cls``, so ``cls(...)``
+        below is ``Crystal(...)``: it runs ``__init__`` and returns the new object.
+        """
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")   # pymatgen warns about rounding in many MP files
-            s = Structure.from_file(str(path))
-        return cls(s, name=name, symprec=symprec)
+            pmg_structure = pymatgen.core.Structure.from_file(str(path))
+        return cls(pmg_structure, name=name, symprec=symprec)
 
     @property
     def n_atoms_primitive(self) -> int:
-        return len(self.primitive_structure)
+        return len(self.pmg_primitive)
 
     def summary(self) -> str:
-        a, b, c = self.structure.lattice.abc
-        al, be, ga = self.structure.lattice.angles
+        a, b, c = self.pmg_conventional.lattice.abc
+        al, be, ga = self.pmg_conventional.lattice.angles
         return (f"{self.name} ({self.formula}), space group {self.spacegroup}\n"
                 f"  conventional cell: a={a:.4f} b={b:.4f} c={c:.4f} A, "
-                f"angles {al:.2f} {be:.2f} {ga:.2f} deg, {len(self.structure)} atoms\n"
+                f"angles {al:.2f} {be:.2f} {ga:.2f} deg, {len(self.pmg_conventional)} atoms\n"
                 f"  primitive cell: {self.n_atoms_primitive} atoms, volume {self.lattice.volume:.4f} A^3\n"
                 f"  Brillouin zone volume {self.lattice.bz_volume:.4f} A^-3, "
                 f"{len(self.lattice.bz.faces)} faces")
@@ -222,9 +269,7 @@ class Crystal:
 # ----------------------------------------------------------------- helpers
 def _lll(A) -> np.ndarray:
     """LLL-reduced basis of the lattice spanned by the rows of A (same lattice, shorter vectors)."""
-    from pymatgen.core import Lattice
-
-    return Lattice(A).get_lll_reduced_lattice().matrix.copy()
+    return pymatgen.core.Lattice(A).get_lll_reduced_lattice().matrix.copy()
 
 
 def _right_handed(A) -> np.ndarray:

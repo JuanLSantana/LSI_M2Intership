@@ -7,9 +7,11 @@
 ```bash
 pip install -e .            # numpy, scipy, scikit-image, matplotlib, pymatgen
 pip install pytest
-pytest                      # 44 tests, a few seconds
+pytest                      # 54 tests, a few seconds
 python showcase/make_showcase.py   # regenerates showcase/SHOWCASE.md and its figures
 ```
+
+To learn the package step by step, use the notebooks in `tutorials/` (setup in `tutorials/README.md`). They follow sections 3.1 to 3.6 in order, with exercises, and rebuild every showcase figure.
 
 Minimal example:
 
@@ -43,6 +45,7 @@ folded = bzp.fold(fs, new)
 | Dispersion | ε(k) = onsite + Σ_R t_R cos(k·R), summed over every hopping vector, R and −R both included. |
 | Velocities | ∇_k ε in energy × Å. Divide by ħ for a velocity. |
 | Electron count | 2 × (fraction of the zone with ε < level): one spin-degenerate band holds 0 to 2 electrons per primitive cell. |
+| Names | Outside libraries are written with their full names in the code (`pymatgen.core.Structure`, `skimage.measure.marching_cubes`, `scipy.spatial.ConvexHull`); only `np` and `plt` are abbreviated. Attributes that hold pymatgen objects start with `pmg_`. Every other name is defined in this package. |
 
 Converting a 2024 dispersion string: a term `t*(cos(k·R1) + cos(k·R2) + cos(k·R3))` that lists each ±R once becomes shell value `t/2`. Cuprate strings `-2*t*(cos(a*kx)+cos(b*ky))`, `-4*tp*cos(a*kx)*cos(b*ky)`, `-2*tpp*(cos(2a kx)+cos(2b ky))` become shell values −t, −t', −t''. Watch the sign of μ: PdCoO2 strings had `mu + ...` (onsite = +μ), cuprate strings `-mu - ...` (onsite = −μ). Multiply everything by the energy scale.
 
@@ -50,22 +53,66 @@ Converting a 2024 dispersion string: a term `t*(cos(k·R1) + cos(k·R2) + cos(k�
 
 ### 3.1 From .cif to lattice (`lattice.py`)
 
-`Crystal.from_cif(path)`:
+`Crystal.from_cif(path)` is a classmethod: called on the class with a path, it reads the file and returns `Crystal(pmg_structure)`. In all:
 
-1. reads the file with pymatgen (`Structure.from_file`);
-2. finds the space group (`SpacegroupAnalyzer`, `symprec=0.01` by default) and takes the conventional standard cell;
+1. reads the file with pymatgen (`pymatgen.core.Structure.from_file`);
+2. finds the space group (`pymatgen.symmetry.analyzer.SpacegroupAnalyzer`, `symprec=0.01` by default) and takes the conventional standard cell;
 3. finds the primitive cell of that structure with `get_primitive_structure()`, which keeps the Cartesian frame;
-4. LLL-reduces the primitive vectors and makes the basis right-handed.
+4. LLL-reduces the primitive vectors (short and nearly orthogonal: small integer searches, regular Fermi-surface grids) and makes the basis right-handed.
 
-The result: `crystal.lattice` (primitive `BravaisLattice`), `crystal.conventional` (conventional `BravaisLattice`), `crystal.structure` (pymatgen structure), `crystal.spacegroup`, `crystal.formula`.
+The result:
+
+| Attribute | What it is |
+| --- | --- |
+| `crystal.lattice` | Primitive lattice, a `BravaisLattice`. Everything else in the package uses it. |
+| `crystal.conventional` | Conventional lattice, a `BravaisLattice`, same frame |
+| `crystal.spacegroup`, `crystal.formula`, `crystal.name`, `crystal.n_atoms_primitive` | Labels |
+| `crystal.pmg_conventional` | pymatgen `Structure` of the conventional cell, with its atoms. Its `.lattice` is a pymatgen `Lattice`, not a `BravaisLattice`; use it for the cell constants (`.lattice.a`, `.lattice.c`). |
+| `crystal.pmg_primitive` | pymatgen `Structure` of the primitive cell, before the LLL reduction |
+
+`BravaisLattice` methods for real-space vectors: `to_cartesian(n)` (n·A), `to_fractional(r)` (the coordinates f with r = f·A, for any Cartesian r; whole numbers exactly when r is a lattice vector), `lattice_vectors(max_length)`, `shells(max_length)`, `is_sublattice_of(other)`, and `points_in_cell(cell)`: the N lattice points inside one cell of a larger cell of the same lattice (N = volume ratio), e.g. the centring vectors of the conventional cell, `crystal.lattice.points_in_cell(crystal.conventional)`.
 
 Why not `get_primitive_standard_structure()` as in 2024: its orientation changed between pymatgen versions (CHANGES.md B7).
 
-### 3.2 Neighbour shells
+### 3.2 Neighbour shells, and how they replace the explicit tight-binding formula
 
-`lattice.shells(max_length)` lists all lattice vectors up to `max_length`, grouped by length. Each `Shell` has `index` (1 = nearest), `length`, `size`, `vectors` (Cartesian) and `n` (integer coordinates in the primitive basis). Vectors of equal length always share a shell. If two symmetry-inequivalent sets have the same length (possible in low-symmetry crystals), split them by hand with `TightBinding.from_vectors`.
+**What a shell is.** In a Bravais lattice every site has the same surroundings. Stand on one site and list the vectors R that point to every other site: these are the lattice vectors, all the integer combinations R = n₁a₁ + n₂a₂ + n₃a₃. There are infinitely many, but they come in groups of equal length: the nearest neighbours, then the next-nearest, and so on. Each group is a *shell*. Shell 1 is the set of nearest neighbours, shell 2 the next-nearest, etc. Three primitive vectors are enough to define the lattice, but a site has many neighbours, which is why a shell usually holds more than three vectors.
 
-For a one-atom-per-site band (Pd in PdCoO2, Cu in the cuprates), these are the hopping vectors.
+PdCoO2 (`CoPdO2.cif`, one Pd per primitive cell, the Pd sites forming stacked triangular layers):
+
+| Shell | Length (Å) | Vectors | Where |
+| --- | --- | --- | --- |
+| 1 | 2.8634 = a | 6 | in-plane nearest neighbours (the hexagon around a site) |
+| 2 | 4.9595 = √3 a | 6 | in-plane next-nearest |
+| 3 | 5.7268 = 2a | 6 | in-plane third neighbours |
+| 4 | 6.1829 | 6 | nearest sites in the layers above and below |
+| 5 | 6.8137 | 6 | next sites between layers |
+| 6 | 7.3909 | 12 | between layers |
+| 7 | 7.5758 = √7 a | 12 | in-plane fourth neighbours |
+
+`lattice.shells(max_length)` builds this list from the .cif lattice, up to `max_length` Å. Each `Shell` has `index` (1 = nearest), `length`, `size` (number of vectors), `vectors` (the Cartesian R, in Å) and `n` (the integers n₁, n₂, n₃ of each R). Vectors of equal length always share a shell. If two sets that are not related by symmetry happen to have the same length (possible in low-symmetry crystals), split them by hand with `TightBinding.from_vectors`.
+
+**Why vectors come in ± pairs, and why t becomes t/2.** A single-band tight-binding dispersion is
+
+$$ \varepsilon(\mathbf{k}) = \text{onsite} + \sum_{\mathbf{R}} t_{\mathbf{R}} \cos(\mathbf{k}\cdot\mathbf{R}), $$
+
+where the sum runs over every neighbour R the electron can hop to. If it can hop to R it can hop to −R with the same amplitude. Both are in the shell, and cos(k·R) = cos(−k·R), so the pair contributes 2 t_R cos(k·R). The 2024 strings wrote each pair once. The 2024 nearest-neighbour term, written in the frame used here (nearest neighbour along x),
+
+    t * ( cos(a kx) + cos(a kx/2 + √3 a ky/2) + cos(a kx/2 − √3 a ky/2) )
+
+lists 3 of the 6 vectors of shell 1. Summing over all 6 vectors with the value t/2 gives exactly the same function:
+
+    sum over the 6 R of shell 1 of (t/2) cos(k·R)  =  2 × (t/2) × (the 3 cosines above)
+
+So `TightBinding.from_shells(lattice, {1: t/2})` is the 2024 term, with no approximation (tutorial 2 checks it to machine precision, about 10⁻¹³ meV for t = −100 meV). The rule is general: one 2024 parameter = one shell, with the value t_old/2 (CHANGES.md C7).
+
+**What replaces the explicit formula.** In 2024 each cosine was typed by hand, with a, c and √3 written into the string. Now the code asks the lattice for the vectors of each shell and builds the sum itself. The physics (which neighbours, which hopping values) is the same; only the origin of the vectors changes. Because they come from the same lattice as the Brillouin zone, the dispersion cannot be rotated or scaled differently from the zone, which is what went wrong in 2024 (CHANGES.md B1).
+
+The 2024 PdCoO2 model has six parameters: t, t′, t″, t‴ in the plane and t_z, t_z′ between layers. They are shells 1, 2, 3, 7, 4 and 5, so the model sums over 6 + 6 + 6 + 12 + 6 + 6 = 42 vectors. Shell 6 gets no hopping because the 2024 model had none there. For a tetragonal cuprate, shell 1 holds the 4 vectors (±a, 0, 0) and (0, ±a, 0), so −2t(cos a kx + cos a ky) is the shell value −t.
+
+**Which sites the shells connect.** Shells are lattice vectors, so they join a site to its copies in other cells. That is right for a band that lives on one atom per primitive cell (Pd in PdCoO2, Cu in the cuprates). A band with two atoms per cell (diamond silicon, for example) needs a matrix Hamiltonian, which the package does not do (section 5).
+
+Tutorial 2 (`tutorials/02_shells_and_tight_binding.ipynb`) builds all of this step by step.
 
 ### 3.3 The Brillouin zone (`zone.py`)
 
@@ -119,9 +166,9 @@ Because hoppings are lattice vectors of the .cif lattice, ε is periodic on the 
 | `vertex_weights` | Area attached to each vertex (one third of each touching triangle); same as `dkf` in 2024; sums to `area` |
 | `centroids`, `face_normals`, `triangles` | Per-triangle geometry |
 | `velocities`, `energies` | ∇ε and ε at the vertices, evaluated where the dispersion was computed |
-| `normal_alignment()` | |cos| between each triangle normal and its velocity; should be ≈ 1 |
+| `normal_alignment()` | One number per triangle: the absolute value of the cosine of the angle between the triangle's normal and the velocity there. The velocity must be perpendicular to the surface, so every value should be close to 1. This check exposed the 2024 rotation bug (CHANGES.md B1) |
 | `filling`, `electrons_per_cell()` | Fraction of the zone below the level; 2 × filling |
-| `slice(normal, offset)` | Line segments where a plane cuts the surface |
+| `slice(normal, offset)` | Line segments where the plane k·normal = offset cuts the surface (default: the plane k_z = 0). Used to draw 2D cuts (`plotting.draw_cut`). It does not change the surface |
 | `face_label`, `face_offset` | Set by folding (see 3.6) |
 
 `level_for_electrons(dispersion, electrons, resolution)` gives the level at which the band holds a given number of electrons per primitive cell.
@@ -136,7 +183,7 @@ Because hoppings are lattice vectors of the .cif lattice, ε is periodic on the 
 
 $$ \mathbf{k} = \mathbf{k}' + \mathbf{G}', \qquad \mathbf{k}' \in \text{new zone}. $$
 
-Every triangle keeps `face_label` (integer coordinates of G' in the new reciprocal basis) and `face_offset` (G' in Cartesian), so energies and velocities are still evaluated at the original k. `fold_classes(folded)` groups the labels into at most N folded copies (two G' that differ by an original reciprocal vector are the same copy). The folded surface has exactly the original area and the same electron count. Folding twice equals folding once into the final lattice (tested).
+Every triangle keeps `face_label` (integer coordinates of G' in the new reciprocal basis) and `face_offset` (G' in Cartesian), so energies and velocities are still evaluated at the original k. After several folds, `face_offset` is the total vector and `face_label` belongs to the last fold only. `fold_classes(folded)` groups the triangles into at most N folded copies: two triangles are the same copy when their total G' differ by a reciprocal vector of the original lattice, the one before the first fold (CHANGES.md F1). The folded surface has exactly the original area and the same electron count. Folding twice equals folding once into the final lattice (tested).
 
 This is pure relabelling: bands are not coupled and no gaps open (CHANGES.md O2).
 
@@ -148,6 +195,8 @@ This is pure relabelling: bands are not coupled and no gaps open (CHANGES.md O2)
 
 `draw_zone(ax3d, bz)`, `draw_surface(ax3d, fs, by=None | "label" | "velocity" | array)`, `equal_3d(ax3d, radius)`, `draw_cut(ax2d, fs, bz, normal, offset, by="label")` for a k_z = 0 cut with the zone section. See `showcase/make_showcase.py` for complete examples.
 
+Real-space cells: `draw_cell(ax3d, A, origin)` draws the cell spanned by the rows of `A`. `draw_primitive_in_conventional(ax3d, crystal, pieces=False)` shows the conventional cell as N primitive cells: drawn whole from the N lattice points of the conventional cell (`pieces=False`), or cut into the parts that fill the conventional cell, one colour per primitive cell (`pieces=True`, pieces from `primitive_pieces(lattice, cell)`; each colour adds up to one primitive volume, tested). Tutorial 1, section 4b.
+
 ## 4. Checks you can rely on
 
 All in `tests/`, run on the five .cif files where relevant:
@@ -158,6 +207,7 @@ All in `tests/`, run on the five .cif files where relevant:
 - zone independent of the choice of primitive vectors;
 - tight-binding periodic under any G; analytic gradient equals finite differences;
 - Fermi surface inside the zone; vertices on the iso-energy to 0.2% of the bandwidth; velocities normal to the surface (median |cos| > 0.9999); area converged to 0.2%; same area in the cell and in the zone; sphere of radius r has area 4πr² to 1%;
+- cells: the conventional cell holds as many lattice points as the volume ratio, and its primitive pieces add up to one primitive volume per colour and fill it exactly;
 - folding: area kept, all triangles in the new zone, energies still on the surface, at most N copies, folding twice = once;
 - deformation: ε(Fᵀk) = level on the deformed surface; electron count unchanged.
 
@@ -180,8 +230,9 @@ All in `tests/`, run on the five .cif files where relevant:
 | `brillouinzone/fermisurface.py` | `FermiSurface`, `fermi_surface`, `move_faces_into_zone`, `level_for_electrons` |
 | `brillouinzone/folding.py` | `fold`, `fold_classes`, `supercell_matrix_2d` |
 | `brillouinzone/plotting.py` | Matplotlib helpers |
-| `tests/` | 44 tests |
+| `tests/` | 54 tests |
 | `showcase/` | `make_showcase.py`, `SHOWCASE.md`, `figures/` |
+| `tutorials/` | Six notebooks with exercises (`README.md` for setup) |
 | `notes/check_2024_rotation_bug.py` | Reproduces CHANGES.md B1 |
 | `m2_2024/` | The 2024 code, unchanged |
 
