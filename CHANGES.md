@@ -14,6 +14,7 @@ The 2024 code itself (`m2_2024/`) has not been edited. Everything new is in `bri
 
 | Date | Entries | What |
 | --- | --- | --- |
+| 2026-12-21 | R10 | Package version 0.2.0; every tutorial prints which copy of the package it loaded; troubleshooting section for VS Code; fresh-install check on Python 3.12 to 3.14 |
 | 2026-12-11 | R9, C15-C16 | After JLo's review of tutorial 1: outside libraries written with their full names, pymatgen attributes of `Crystal` renamed `pmg_...`; new drawing of the conventional cell as primitive cells; tutorials 0 and 1 extended |
 | 2026-12-10 | R7-R8, C14, F1 | Tutorials with exercises; documentation section 3.2 rewritten and a broken table row fixed; imports moved to the top of each module; folded copies miscounted after folding twice, fixed |
 | 2026-12-10 | R3-R6, B1-B9, C1-C13, O1-O3 | Rewrite of the Brillouin zone code as the `brillouinzone` package, with tests, showcase and documentation |
@@ -46,6 +47,12 @@ The 2024 code itself (`m2_2024/`) has not been edited. Everything new is in `bri
 - Tutorial 1: the `pmg_` attributes and how `crystal.lattice` differs from `crystal.pmg_conventional.lattice`; what `to_fractional` does for any vector, and why `lat.to_fractional(conv.A)` gives whole numbers; new section 4b with `points_in_cell` and `draw_primitive_in_conventional`; section 6 with full pymatgen names; exercise 8 (cuprate and fcc cells).
 - Tutorials 2 to 5: `crystal.structure` → `crystal.pmg_conventional`; tutorial 4 writes `skimage.measure.marching_cubes` and `matplotlib.collections.LineCollection` in full.
 - All six notebooks run end to end; the seven figures they rebuild are pixel-identical to `showcase/figures/`.
+
+**R10. Install checks and troubleshooting** (2026-12-21), after tutorial 2 did not run in JLo's VS Code.
+- Recheck: a fresh clone of the branch, installed with `pip install -e ".[tutorials]"` in new environments on Python 3.12, 3.13 and 3.14 with the newest libraries (numpy 2.5.5, scipy 1.18.1, pymatgen 2026.10.24, scikit-image 0.26.0, matplotlib 3.11.2): 54 tests pass and all six notebooks run.
+- Version 0.2.0 (`brillouinzone/__init__.py`; `pyproject.toml` now reads the version from there). The renames of C15 break code written for 0.1.0, so the number marks the change.
+- The first cell of every tutorial prints the package version and the file it was loaded from, which exposes the usual causes: the wrong Python kernel, an old copy installed without `-e`, or a kernel started before the files changed.
+- `tutorials/README.md` has a section "If a notebook does not run" (symptom, cause, fix), with the VS Code settings.
 
 ## B. Bugs and problems found in the 2024 code
 
@@ -85,6 +92,7 @@ The 2024 code itself (`m2_2024/`) has not been edited. Everything new is in `bri
 
 **B7. pymatgen's primitive cell orientation is not stable between versions.**
 *What happened:* in 2024, `get_primitive_standard_structure()` gave PdCoO2 primitive vectors with c along z (as printed in the PyMatGen note). pymatgen 2026.12.3 returns them in a different frame (first vector (6.015, -1.432, 0)), while the conventional standard cell is unchanged. Code that relies on the primitive standard frame silently changes orientation with the pymatgen version.
+*Note (2026-12-21):* the version 2026.12.3 above is the one pymatgen reports in `pymatgen.core.__version__`; the installed distribution on PyPI is called 2026.10.24.
 *Fix:* the package uses the conventional standard cell's frame and builds the primitive vectors in that frame (C2). Test: `test_primitive_is_in_conventional_frame`, `test_pdcoo2_nearest_neighbour_along_x`.
 
 **B8. Points far from the zone were silently dropped, and translation was very slow.**

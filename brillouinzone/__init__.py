@@ -10,7 +10,7 @@ from .tightbinding import TightBinding, FunctionDispersion
 from .fermisurface import FermiSurface, fermi_surface, level_for_electrons, move_faces_into_zone
 from .folding import fold, fold_classes, supercell_matrix_2d
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"   # 0.2.0: pmg_ attribute names (CHANGES.md C15); also read by pyproject.toml
 
 __all__ = [
     "BravaisLattice", "Crystal", "Shell", "BrillouinZone", "TightBinding",

@@ -53,3 +53,23 @@ Next time, only steps 1 (the `activate` line) and 3 are needed.
 - `help(name)` prints the description of any function or class, for example `help(bzp.fermi_surface)`.
 
 The documentation (`docs/DOCUMENTATION.md`) is the reference; each notebook says which of its sections it follows.
+
+## If a notebook does not run
+
+The first cell of every notebook prints a check, for example:
+
+```
+brillouinzone 0.2.0 loaded from /Users/you/LSI_M2Intership/brillouinzone/__init__.py
+```
+
+The version must be 0.2.0 or newer, and the path must be the `brillouinzone` folder of the repository you are working in. Almost every problem shows up there. All six notebooks run with Python 3.12, 3.13 and 3.14 and the newest numpy, scipy, pymatgen, scikit-image and matplotlib (checked 21 December 2026).
+
+| What you see | Cause | Fix |
+| --- | --- | --- |
+| `ModuleNotFoundError: No module named 'brillouinzone'` | The notebook runs in a Python where the package is not installed. VS Code picks a Python by itself. | In VS Code, click **Select Kernel** (top right of the notebook) → *Python Environments* → the `.venv` of this repository. In JupyterLab, start `jupyter lab` from the activated `.venv`. |
+| `AttributeError: 'Crystal' object has no attribute 'pmg_conventional'`, or the check prints a version older than 0.2.0 | Python loaded an old copy of the package: installed without `-e`, or installed from another folder, or the notebook was open before you updated the repository. | Restart the kernel (VS Code: **Restart** in the notebook toolbar). If the check still shows the wrong version or path, run `pip install -e ".[tutorials]"` again from the repository folder with the `.venv` activated, then restart the kernel. |
+| `FileNotFoundError` on a `.cif` file, or the list of .cif files is empty | The notebook does not run from the `tutorials` folder, so `..` points elsewhere. | VS Code: Settings → search *Notebook File Root* → set it to `${fileDirname}` (the default), then restart the kernel. |
+| VS Code asks to install `ipykernel` | The kernel package is missing from that Python. | Accept, or run `pip install -e ".[tutorials]"` in the `.venv`, which includes it. |
+| Anything else | | Copy the last lines of the red error message into the project chat. |
+
+VS Code also needs its **Python** and **Jupyter** extensions (from Microsoft) to run notebooks.
