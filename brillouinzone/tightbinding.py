@@ -12,6 +12,14 @@ Hoppings are stored by the integer coordinates n of R in the primitive basis
 * when the lattice is deformed, the same hoppings sit on the deformed vectors,
   so the Fermi surface follows the deformation automatically (``on_lattice``).
 
+Energy scale (CHANGES.md C17). Every builder takes ``scale``: the numbers you
+type (hoppings and onsite) are in units of ``scale``, and the model stores and
+returns absolute energies, ``scale * value``. So ``from_shells(lat, {1: -1.0,
+2: 0.19}, scale=420.0)`` is a model with t = 420 meV and t'/t = -0.19. The rule:
+what goes in is in units of ``scale``; what comes out (``energy``, ``velocity``,
+``band_range``, the attributes ``t`` and ``onsite``) is absolute. ``scale``
+defaults to 1, which means the numbers typed are already absolute energies.
+
 Relation to the 2024 strings: a 2024 term written as
 ``t*(cos(k.R1) + cos(k.R2) + cos(k.R3))`` lists each +-R pair once, so it equals
 ``(t/2) * sum over the 6 vectors``. Use t_new = t_old / 2 (CHANGES.md C7).
@@ -24,21 +32,33 @@ from .lattice import BravaisLattice
 
 
 class TightBinding:
-    def __init__(self, lattice: BravaisLattice, n, t, onsite: float = 0.0, name: str = ""):
+    """A single-band tight-binding model.
+
+    Attributes: ``lattice``; ``n`` (integer coordinates of the hopping vectors,
+    one row each); ``t`` (absolute hopping on each vector); ``onsite`` (absolute);
+    ``scale`` (the energy unit the model was typed in); ``name``.
+    """
+
+    def __init__(self, lattice: BravaisLattice, n, t, onsite: float = 0.0, name: str = "",
+                 scale: float = 1.0):
         self.lattice = lattice
         self.n = np.atleast_2d(np.asarray(n, dtype=int))
-        self.t = np.asarray(t, dtype=float).reshape(-1)
+        self.scale = float(scale)
+        if self.scale == 0:
+            raise ValueError("scale must not be zero")
+        self.t = self.scale * np.asarray(t, dtype=float).reshape(-1)
         if len(self.n) != len(self.t):
             raise ValueError("one hopping value per lattice vector")
-        self.onsite = float(onsite)
+        self.onsite = self.scale * float(onsite)
         self.name = name
 
     # ----------------------------------------------------------- builders
     @classmethod
     def from_shells(cls, lattice: BravaisLattice, hoppings: dict, onsite: float = 0.0,
-                    name: str = "", shells=None) -> "TightBinding":
+                    name: str = "", shells=None, scale: float = 1.0) -> "TightBinding":
         """Hopping ``hoppings[s]`` on every vector of neighbour shell s (1 = nearest).
 
+        ``hoppings`` and ``onsite`` are in units of ``scale`` (default 1).
         ``shells`` can be passed (from ``lattice.shells(...)``) to control how
         shells were split; otherwise they are computed up to the largest shell asked for.
         """
@@ -60,14 +80,15 @@ class TightBinding:
             n, t = np.zeros((0, 3), int), np.zeros(0)
         else:
             n, t = np.concatenate(n), np.concatenate(t)
-        return cls(lattice, n, t, onsite=onsite, name=name)
+        return cls(lattice, n, t, onsite=onsite, name=name, scale=scale)
 
     @classmethod
     def from_vectors(cls, lattice: BravaisLattice, hoppings, onsite: float = 0.0,
-                     name: str = "", symmetrize: bool = True) -> "TightBinding":
+                     name: str = "", symmetrize: bool = True, scale: float = 1.0) -> "TightBinding":
         """Hoppings given as ``[(n, t), ...]`` with n integer coordinates of R.
 
-        With ``symmetrize`` (default) -R is added for every R given alone, so the
+        t and ``onsite`` are in units of ``scale`` (default 1). With
+        ``symmetrize`` (default) -R is added for every R given alone, so the
         dispersion is real and even in k.
         """
         d = {}
@@ -78,7 +99,7 @@ class TightBinding:
                 m = tuple(-x for x in n)
                 if m not in [tuple(h[0]) for h in hoppings]:
                     d[m] = d.get(m, 0.0) + t
-        return cls(lattice, list(d.keys()), list(d.values()), onsite=onsite, name=name)
+        return cls(lattice, list(d.keys()), list(d.values()), onsite=onsite, name=name, scale=scale)
 
     # ------------------------------------------------------------- physics
     @property
@@ -106,24 +127,37 @@ class TightBinding:
         return float(e.min()), float(e.max())
 
     # ------------------------------------------------------ transformations
+    def _copy(self, lattice=None, onsite=None, name=None) -> "TightBinding":
+        """A copy with the same absolute hoppings and the same scale (no rounding)."""
+        new = TightBinding(lattice if lattice is not None else self.lattice, self.n, self.t,
+                           onsite=self.onsite if onsite is None else onsite,
+                           name=self.name if name is None else name)
+        new.scale = self.scale
+        return new
+
     def on_lattice(self, lattice: BravaisLattice, name: str = "") -> "TightBinding":
         """Same hoppings (same integer n) on another lattice, e.g. a deformed one.
 
         Valid when ``lattice`` is a deformation of this one made with
         ``BravaisLattice.deformed`` (so that n keeps its meaning).
         """
-        return TightBinding(lattice, self.n, self.t, onsite=self.onsite, name=name or self.name)
+        return self._copy(lattice=lattice, name=name or self.name)
 
     def with_onsite(self, onsite: float) -> "TightBinding":
-        return TightBinding(self.lattice, self.n, self.t, onsite=onsite, name=self.name)
+        """Same hoppings, new onsite energy, given in units of ``scale`` like the builders."""
+        return self._copy(onsite=self.scale * float(onsite))
 
     def describe(self) -> str:
-        lines = [f"TightBinding {self.name!r}: onsite {self.onsite:+.5g}, {len(self.t)} hopping vectors"]
+        """Table of the model: one line per distance |R|, values in units of scale and absolute."""
+        s = self.scale
+        lines = [f"TightBinding {self.name!r}: {len(self.t)} hopping vectors, energy scale {s:+.5g}",
+                 f"  onsite = {self.onsite / s + 0.0:+.5g} x scale = {self.onsite + 0.0:+.5g}"]   # + 0.0 turns -0 into 0
         L = np.round(np.linalg.norm(self.R, axis=1), 4)
         for length in np.unique(L):
             sel = L == length
             ts = np.unique(np.round(self.t[sel], 10))
-            lines.append(f"  |R| = {length:.4f} A: {sel.sum()} vectors, t = {', '.join(f'{x:+.5g}' for x in ts)}")
+            vals = ", ".join(f"{x / s + 0.0:+.5g} x scale = {x + 0.0:+.5g}" for x in ts)
+            lines.append(f"  |R| = {length:.4f} A: {sel.sum()} vectors, t = {vals}")
         return "\n".join(lines)
 
 

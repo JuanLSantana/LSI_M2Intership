@@ -20,6 +20,7 @@ How it works (``fermi_surface``):
 from __future__ import annotations
 
 import numpy as np
+import skimage.measure
 
 from .lattice import BravaisLattice
 
@@ -161,8 +162,6 @@ def fermi_surface(dispersion, level: float = 0.0, resolution=48, in_bz: bool = T
         the surface stays in the parallelepiped f in [-1/2, 1/2)^3.
     lattice : lattice providing the periodicity; defaults to ``dispersion.lattice``
     """
-    from skimage.measure import marching_cubes
-
     lattice = lattice or dispersion.lattice
     res = np.broadcast_to(np.asarray(resolution, dtype=int), (3,))
     axes = [np.arange(r) / r - 0.5 for r in res]
@@ -172,7 +171,7 @@ def fermi_surface(dispersion, level: float = 0.0, resolution=48, in_bz: bool = T
         raise ValueError(f"level {level:g} is outside the band [{E.min():g}, {E.max():g}]")
     filling = float(np.mean(E < level))
     Ep = np.pad(E, ((0, 1), (0, 1), (0, 1)), mode="wrap")            # periodic closure
-    verts, faces, _, _ = marching_cubes(Ep, level=level, spacing=tuple(1.0 / res), method="lewiner")
+    verts, faces, _, _ = skimage.measure.marching_cubes(Ep, level=level, spacing=tuple(1.0 / res), method="lewiner")
     frac = verts - 0.5
     k = frac @ lattice.B
     if not in_bz:

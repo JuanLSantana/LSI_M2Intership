@@ -6,13 +6,18 @@ This file records every change made to the M2 code, every bug found in the 2024 
 - **B**: bugs or problems found in the 2024 code
 - **C**: design changes in the rewrite
 - **O**: open questions found along the way
+- **F**: bugs found in the rewrite itself, after it was merged
 
-The 2024 code itself (`m2_2024/`) has not been edited. Everything new is in `brillouinzone/`, `tests/`, `showcase/`, `notes/` and `docs/DOCUMENTATION.md`.
+The 2024 code itself (`m2_2024/`) has not been edited. Everything new is in `brillouinzone/`, `tests/`, `showcase/`, `tutorials/`, `notes/` and `docs/DOCUMENTATION.md`.
 
 ## Log
 
 | Date | Entries | What |
 | --- | --- | --- |
+| 2026-12-21 | R11, C17 | After JLo's questions on tutorial 2: energy scale for tight-binding models (`scale=`), version 0.3.0; tutorial 2 explains units, the velocity formula and the bend of the cuprate contour in exercise 6 |
+| 2026-12-21 | R10 | Package version 0.2.0; every tutorial prints which copy of the package it loaded; troubleshooting section for VS Code; fresh-install check on Python 3.12 to 3.14 |
+| 2026-12-11 | R9, C15-C16 | After JLo's review of tutorial 1: outside libraries written with their full names, pymatgen attributes of `Crystal` renamed `pmg_...`; new drawing of the conventional cell as primitive cells; tutorials 0 and 1 extended |
+| 2026-12-10 | R7-R8, C14, F1 | Tutorials with exercises; documentation section 3.2 rewritten and a broken table row fixed; imports moved to the top of each module; folded copies miscounted after folding twice, fixed |
 | 2026-12-10 | R3-R6, B1-B9, C1-C13, O1-O3 | Rewrite of the Brillouin zone code as the `brillouinzone` package, with tests, showcase and documentation |
 | 2026-12-10 | R1-R2 | Reorganisation of `TightBinding_Calculation.zip` into `m2_2024/` (code only), documents moved to `docs/` |
 
@@ -29,6 +34,35 @@ The 2024 code itself (`m2_2024/`) has not been edited. Everything new is in `bri
 **R5. Showcase** in `showcase/`: `make_showcase.py` computes everything and writes `SHOWCASE.md` and `figures/`.
 
 **R6. Notes** in `notes/`: `check_2024_rotation_bug.py` reproduces bug B1 with the 2024 PdCoO2 strings.
+
+**R7. Tutorials** in `tutorials/`: six Jupyter notebooks with exercises and solutions (Python basics; lattice from a .cif; shells and tight-binding; the zone; Fermi surfaces; transformations). They rebuild every showcase figure into `tutorials/my_figures/` (ignored by git). Stored without outputs to keep the repository light; all six were run end to end before committing. `tutorials/README.md` explains the setup. `pyproject.toml` gained an optional `tutorials` extra (JupyterLab), so `pip install -e ".[tutorials]"` installs everything. `.gitignore` gained `.ipynb_checkpoints/` and `tutorials/my_figures/`.
+
+**R8. Documentation fixes** in `docs/DOCUMENTATION.md`, after questions from JLo:
+- section 3.5: the row of `normal_alignment()` did not show, because the text "|cos|" contains the `|` that separates table columns. Rewritten in words. The row of `slice` was expanded;
+- section 3.2 (neighbour shells) rewritten: what a shell is, why a site has many neighbours and not three, why vectors come in ± pairs and t becomes t/2, how one shell replaces one term of the explicit 2024 formula, the 42 vectors of the PdCoO2 model, and which bands it applies to;
+- section 3.6: what `face_label`, `face_offset` and `fold_classes` mean after several folds (F1);
+- section 1 and the file table point to the tutorials.
+
+**R9. Tutorials after JLo's review of tutorial 1** (2026-12-11).
+- Tutorial 0: how outside names are written (C15); `@classmethod` and `cls` explained with a worked example (`Circle2.from_diameter`).
+- Tutorial 1: the `pmg_` attributes and how `crystal.lattice` differs from `crystal.pmg_conventional.lattice`; what `to_fractional` does for any vector, and why `lat.to_fractional(conv.A)` gives whole numbers; new section 4b with `points_in_cell` and `draw_primitive_in_conventional`; section 6 with full pymatgen names; exercise 8 (cuprate and fcc cells).
+- Tutorials 2 to 5: `crystal.structure` → `crystal.pmg_conventional`; tutorial 4 writes `skimage.measure.marching_cubes` and `matplotlib.collections.LineCollection` in full.
+- All six notebooks run end to end; the seven figures they rebuild are pixel-identical to `showcase/figures/`.
+
+**R10. Install checks and troubleshooting** (2026-12-21), after tutorial 2 did not run in JLo's VS Code.
+- Recheck: a fresh clone of the branch, installed with `pip install -e ".[tutorials]"` in new environments on Python 3.12, 3.13 and 3.14 with the newest libraries (numpy 2.5.5, scipy 1.18.1, pymatgen 2026.10.24, scikit-image 0.26.0, matplotlib 3.11.2): 54 tests pass and all six notebooks run.
+- Version 0.2.0 (`brillouinzone/__init__.py`; `pyproject.toml` now reads the version from there). The renames of C15 break code written for 0.1.0, so the number marks the change.
+- The first cell of every tutorial prints the package version and the file it was loaded from, which exposes the usual causes: the wrong Python kernel, an old copy installed without `-e`, or a kernel started before the files changed.
+- `tutorials/README.md` has a section "If a notebook does not run" (symptom, cause, fix), with the VS Code settings.
+
+**R11. Tutorials after JLo's questions on tutorial 2** (2026-12-21).
+- Tutorial 2, section 5: new part "Units, and typing a model as t′/t" (the package converts no units; `scale=`; what goes in is in units of the scale, what comes out is absolute).
+- Tutorial 2, section 6: where the sine in the velocity comes from, step by step with the chain rule, and what each part of the code line does.
+- Tutorial 2, section 10, tutorials 4 and 5, `showcase/make_showcase.py` and `tests/conftest.py`: the 2024 models typed as ratios with `scale=` (C17) instead of multiplying each value by hand. The values are the same to the last bit: the seven figures regenerate byte-identical, and only the `describe()` table and the timing lines of `SHOWCASE.md` change.
+- Tutorial 2, exercise 3: the cuprate model with t = 420 meV and t′/t = −0.19, typed with `scale=420.0`.
+- Tutorial 2, exercise 6: the solution adds the square |k_x|, |k_y| ≤ π/a and a zoom on a grid 25 times finer, and explains why the ε = 0 contour bends near the black outline. JLo saw the contour curve near the zone boundary and asked whether it was a resolution problem. It is not: the band is mirror symmetric about k_x = π/a, so the contour crosses that line at a right angle (checked: v_x = 0 to 10⁻¹⁵ there), but the zone of the real body-centred tetragonal lattice, cut at k_z = 0, reaches |k_x| = (π/a)(1 + a²/c²) = 1.1036 π/a for Nd2CuO4, because its faces there belong to tilted reciprocal vectors such as (2π/a, 0, 2π/c). Between π/a and 1.1036 π/a the contour is the mirror image of the part inside, so it bends back. The marching-cubes cut at k_z = 0 agrees: largest |ε| on its points 0.008, 0.002 and 0.0006 (units of t) at resolutions 32, 64 and 128, with points out to the same 1.10 π/a edge at every resolution.
+- `showcase/make_showcase.py`: `tb_pd.on_lattice(lat_s).with_onsite(tb_pd.onsite)` became `tb_pd.on_lattice(lat_s)`. The `with_onsite` call did nothing (`on_lattice` already keeps the onsite energy) and would have been wrong with C17, where `with_onsite` takes units of the scale.
+- Version 0.3.0: the tutorials use `scale=`, which 0.2.0 does not have. The check line of every tutorial and `tutorials/README.md` now ask for 0.3.0 or newer.
 
 ## B. Bugs and problems found in the 2024 code
 
@@ -68,6 +102,7 @@ The 2024 code itself (`m2_2024/`) has not been edited. Everything new is in `bri
 
 **B7. pymatgen's primitive cell orientation is not stable between versions.**
 *What happened:* in 2024, `get_primitive_standard_structure()` gave PdCoO2 primitive vectors with c along z (as printed in the PyMatGen note). pymatgen 2026.12.3 returns them in a different frame (first vector (6.015, -1.432, 0)), while the conventional standard cell is unchanged. Code that relies on the primitive standard frame silently changes orientation with the pymatgen version.
+*Note (2026-12-21):* the version 2026.12.3 above is the one pymatgen reports in `pymatgen.core.__version__`; the installed distribution on PyPI is called 2026.10.24.
 *Fix:* the package uses the conventional standard cell's frame and builds the primitive vectors in that frame (C2). Test: `test_primitive_is_in_conventional_frame`, `test_pdcoo2_nearest_neighbour_along_x`.
 
 **B8. Points far from the zone were silently dropped, and translation was very slow.**
@@ -106,6 +141,32 @@ The 2024 code itself (`m2_2024/`) has not been edited. Everything new is in `bri
 **C12. Tests.** 44 tests: reciprocal relations, zone volume against Monte Carlo, reduction against brute force, basis independence, periodicity and gradients of tight-binding, surface inside the zone and on the iso-energy, velocity normal to the surface, area convergence, sphere area, folding (area kept, inside new zone, energies), double folding, deformation (ε(Fᵀk) on the new surface).
 
 **C13. Showcase generated from code.** `showcase/make_showcase.py` regenerates every number and figure.
+
+**C14. Imports at the top of every module.** `lattice.py`, `zone.py`, `fermisurface.py` and `plotting.py` had some `import` lines inside functions (pymatgen, scikit-image, matplotlib, and `BrillouinZone` / `fold_classes` from sibling modules). They now all sit at the top of their file, which is the Python convention and shows at a glance what each file depends on. Results are unchanged (a library is loaded once per session wherever the line is); `import brillouinzone` now loads pymatgen, scikit-image and matplotlib straight away: a few seconds the first time after a restart of the computer, about 0.5 s after that. All 44 tests pass.
+
+**C15. Outside libraries written with their full names; pymatgen attributes start with `pmg_`.** Asked by JLo, so that it is clear at a glance what comes from pymatgen and what is ours.
+- `lattice.py`, `zone.py`, `fermisurface.py`, `plotting.py` and `showcase/make_showcase.py` now write `pymatgen.core.Structure`, `pymatgen.core.Lattice`, `pymatgen.symmetry.analyzer.SpacegroupAnalyzer`, `scipy.spatial.HalfspaceIntersection`, `skimage.measure.marching_cubes`, `matplotlib.collections.LineCollection`, `mpl_toolkits.mplot3d.art3d.Poly3DCollection` in full. Only `np` (numpy) and `plt` (matplotlib.pyplot) stay abbreviated. The showcase's `skimage` import moved to the top of the script.
+- **Renamed attributes (breaking):** `Crystal.structure` → `Crystal.pmg_conventional`, `Crystal.primitive_structure` → `Crystal.pmg_primitive`. The argument of `Crystal(...)` is now `pmg_structure`. Code that used `crystal.structure.lattice.a` must use `crystal.pmg_conventional.lattice.a`. The reason: `crystal.lattice` (ours, a `BravaisLattice`, primitive) and `crystal.structure.lattice` (pymatgen's `Lattice`, conventional) looked alike but are different objects.
+- `Crystal.from_cif` has a docstring that explains `@classmethod` and `cls`.
+- Results unchanged: the seven showcase figures regenerate pixel-identical and only the timing lines of `SHOWCASE.md` change (left as they were).
+
+**C16. The conventional cell drawn as primitive cells (JLo's idea).**
+- `BravaisLattice.points_in_cell(cell)` (`lattice.py`): the lattice points inside one cell of a larger cell of the same lattice, e.g. the centring vectors of the conventional cell: (0,0,0), (2/3,1/3,1/3), (1/3,2/3,2/3) for PdCoO2; the body centre for the cuprates; the three face centres for `Si.cif`. Searched over the integer box spanned by the cell's corners; the count is checked against the volume ratio.
+- `plotting.draw_cell(ax, A, origin)`: draws any cell. `plotting.primitive_pieces(lattice, cell)`: intersects every primitive cell that overlaps the big cell with it (an interior point from `scipy.optimize.linprog`, the corners from `scipy.spatial.HalfspaceIntersection`) and says which of the N primitive cells each piece is a copy of, up to a vector of the big cell. `plotting.draw_primitive_in_conventional(ax, crystal, pieces=False|True)`: the N primitive cells drawn whole, or the conventional cell cut into their pieces, one colour each.
+- Tests (10 new, 54 in all): `test_points_in_cell_are_the_centring_vectors` and `test_primitive_pieces_fill_the_conventional_cell` (each colour adds up to one primitive volume to 10⁻⁶), on the five .cif files.
+
+**C17. Energy scale for tight-binding models (JLo's suggestion).**
+- `TightBinding(...)`, `TightBinding.from_shells(...)` and `TightBinding.from_vectors(...)` take `scale=` (default 1). The hoppings and the onsite energy you type are in units of `scale`; the model stores `t = scale × value` and `onsite = scale × value` and everything it returns is absolute. So a model can be written as t = 1, t′/t, t″/t, ... with the energy unit given once.
+- `tb.scale` keeps the scale. `on_lattice` keeps the scale and the absolute values (no rounding). `with_onsite(value)` now takes the value in units of `scale`, like the builders. With the default `scale=1` nothing changes for code written before.
+- `describe()` prints the scale and every value twice, e.g. `t = +0.5 x scale = -394.5`.
+- Test: `test_energy_scale` (55 tests in all).
+
+## F. Bugs found in the rewrite
+
+**F1. Folded copies counted against the wrong lattice after folding twice.**
+*Where:* `brillouinzone/folding.py`, `fold` and `fold_classes`.
+*What happened:* `fold` recorded as reference the lattice of the surface it was given. After a second fold that is the intermediate lattice, so `fold_classes` counted copies with respect to it, and used only the vector of the last fold. Folding PdCoO2 into 2 × 1 then 2 × 2 gave 2 copies, folding straight into 2 × 2 gave 3. Found while writing tutorial 5. Areas, positions, energies and velocities were right; only the copy labels (and the colours of `draw_surface(by="label")` and `draw_cut(by="label")`) were affected. Nothing in the showcase folds twice, so its figures were not affected.
+*Fix:* `fold` keeps the lattice from before the first fold as reference, and `fold_classes` uses the total vector each triangle was moved by (`face_offset`). `test_fold_twice_equals_fold_once` now also checks that both routes give the same copies; it fails with the old code and passes with the new.
 
 ## Not ported from 2024
 
