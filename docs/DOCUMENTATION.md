@@ -7,7 +7,7 @@
 ```bash
 pip install -e .            # numpy, scipy, scikit-image, matplotlib, pymatgen
 pip install pytest
-pytest                      # 54 tests, a few seconds
+pytest                      # 55 tests, a few seconds
 python showcase/make_showcase.py   # regenerates showcase/SHOWCASE.md and its figures
 ```
 
@@ -41,13 +41,13 @@ folded = bzp.fold(fs, new)
 | Reciprocal vectors | Include 2π: `A @ B.T = 2π·1`. Wavevectors are in Å⁻¹ (same as pymatgen's `reciprocal_lattice`). |
 | Frame | The frame of pymatgen's conventional standard cell. Hexagonal and rhombohedral: c along z, nearest in-plane neighbour along x. Tetragonal: a along x, c along z. The primitive vectors are given in this same frame. |
 | Primitive vectors | LLL-reduced (short and nearly orthogonal) and right-handed. Their choice does not change the zone. |
-| Energies | Whatever unit the hoppings are in (the showcase uses meV). |
+| Energies | Whatever unit you type (the showcase uses meV); the package converts nothing. A model can be typed as ratios to an energy scale: the builders take `scale=`, every number typed (hoppings, onsite, `with_onsite`) is in units of `scale`, every number returned (`energy`, `velocity`, `band_range`, `tb.t`, `tb.onsite`) is absolute. `scale` is 1 by default (CHANGES.md C17). |
 | Dispersion | ε(k) = onsite + Σ_R t_R cos(k·R), summed over every hopping vector, R and −R both included. |
-| Velocities | ∇_k ε in energy × Å. Divide by ħ for a velocity. |
+| Velocities | ∇_k ε in energy × Å, from ∂cos(k·R)/∂k = −R sin(k·R) (chain rule, section 3.4). Divide by ħ for a velocity. |
 | Electron count | 2 × (fraction of the zone with ε < level): one spin-degenerate band holds 0 to 2 electrons per primitive cell. |
 | Names | Outside libraries are written with their full names in the code (`pymatgen.core.Structure`, `skimage.measure.marching_cubes`, `scipy.spatial.ConvexHull`); only `np` and `plt` are abbreviated. Attributes that hold pymatgen objects start with `pmg_`. Every other name is defined in this package. |
 
-Converting a 2024 dispersion string: a term `t*(cos(k·R1) + cos(k·R2) + cos(k·R3))` that lists each ±R once becomes shell value `t/2`. Cuprate strings `-2*t*(cos(a*kx)+cos(b*ky))`, `-4*tp*cos(a*kx)*cos(b*ky)`, `-2*tpp*(cos(2a kx)+cos(2b ky))` become shell values −t, −t', −t''. Watch the sign of μ: PdCoO2 strings had `mu + ...` (onsite = +μ), cuprate strings `-mu - ...` (onsite = −μ). Multiply everything by the energy scale.
+Converting a 2024 dispersion string: a term `t*(cos(k·R1) + cos(k·R2) + cos(k·R3))` that lists each ±R once becomes shell value `t/2`. Cuprate strings `-2*t*(cos(a*kx)+cos(b*ky))`, `-4*tp*cos(a*kx)*cos(b*ky)`, `-2*tpp*(cos(2a kx)+cos(2b ky))` become shell values −t, −t', −t''. Watch the sign of μ: PdCoO2 strings had `mu + ...` (onsite = +μ), cuprate strings `-mu - ...` (onsite = −μ). The 2024 parameters were ratios to an energy scale (−789 meV for PdCoO2, 420 and 160 meV for the cuprates): pass that scale with `scale=` and type the ratios, e.g. `from_shells(lattice, {s: t / 2 for s, t in old.items()}, onsite=-0.35, scale=-789.0)`.
 
 ## 3. How it works
 
@@ -136,12 +136,16 @@ Only the G whose bisecting planes touch the zone matter (14 for every lattice in
 
 ### 3.4 Dispersions (`tightbinding.py`)
 
-`TightBinding(lattice, n, t, onsite)` stores hoppings by integer coordinates n (R = n·A). Builders:
+`TightBinding(lattice, n, t, onsite, scale=1.0)` stores hoppings by integer coordinates n (R = n·A). Builders:
 
-- `TightBinding.from_shells(lattice, {shell_index: t, ...}, onsite)`: the same t on every vector of a shell;
-- `TightBinding.from_vectors(lattice, [(n, t), ...], onsite)`: explicit vectors; −R is added for each R given alone.
+- `TightBinding.from_shells(lattice, {shell_index: t, ...}, onsite, scale=1.0)`: the same t on every vector of a shell;
+- `TightBinding.from_vectors(lattice, [(n, t), ...], onsite, scale=1.0)`: explicit vectors; −R is added for each R given alone.
+
+**Energy scale.** The values typed (t and onsite) are in units of `scale`; the model stores `tb.t = scale × t` and `tb.onsite = scale × onsite` and returns absolute energies. A cuprate with t = 420 meV and t′/t = −0.19 is `from_shells(lattice, {1: -1.0, 2: 0.19}, scale=420.0)`. `tb.scale` keeps the scale; `on_lattice` keeps it too, and `with_onsite(value)` takes the value in units of `scale`, like the builders. `describe()` prints every value twice, in units of the scale and absolute.
 
 Methods: `energy(k)`, `velocity(k)` (analytic gradient), `band_range()`, `describe()` (table of |R|, number of vectors, t), `on_lattice(other)` (same hoppings on a deformed lattice), `with_onsite(value)`.
+
+**The velocity formula.** For one term, k·R = k_x R_x + k_y R_y + k_z R_z, so ∂(k·R)/∂k_x = R_x, and the chain rule gives ∂/∂k_x [t cos(k·R)] = −t sin(k·R) R_x. With the three components and the sum over R: ∇ε = −Σ_R t_R R sin(k·R). This is the standard tight-binding gradient, and v = ∇ε/ħ is the semiclassical band velocity (Ashcroft and Mermin, *Solid State Physics*, chapters 10 and 12). The code line `-(np.sin(k @ R.T) * t) @ R` computes it for all k at once: `k @ R.T` is the table of every k·R, `* t` weights each column by its hopping, `@ R` multiplies by R and sums. It is checked against finite differences in the tests (`test_tight_binding_periodic_and_gradient`) and in tutorial 2, and on every Fermi surface the velocity is perpendicular to the surface (`normal_alignment`, median above 0.9999).
 
 Because hoppings are lattice vectors of the .cif lattice, ε is periodic on the zone by construction, and orientation mistakes like the 2024 rotation (CHANGES.md B1) cannot happen.
 
@@ -230,7 +234,7 @@ All in `tests/`, run on the five .cif files where relevant:
 | `brillouinzone/fermisurface.py` | `FermiSurface`, `fermi_surface`, `move_faces_into_zone`, `level_for_electrons` |
 | `brillouinzone/folding.py` | `fold`, `fold_classes`, `supercell_matrix_2d` |
 | `brillouinzone/plotting.py` | Matplotlib helpers |
-| `tests/` | 54 tests |
+| `tests/` | 55 tests |
 | `showcase/` | `make_showcase.py`, `SHOWCASE.md`, `figures/` |
 | `tutorials/` | Six notebooks with exercises (`README.md` for setup) |
 | `notes/check_2024_rotation_bug.py` | Reproduces CHANGES.md B1 |

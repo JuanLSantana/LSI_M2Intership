@@ -47,16 +47,17 @@ The same operation works on a whole surface, triangle by triangle, so the mesh s
 
 ## 4. Fermi surfaces from tight-binding models on the .cif lattice
 
-**PdCoO2.** The 2024 parameters (from `admr_fracspace_method.py`: energy scale -789 meV, μ = -0.35, t = 1, t' = -0.0443, t'' = -0.1326, t''' = 0.0021, t_z = 0.01, t_z' = 0.005) converted to the new convention (t_new = scale × t_old / 2, see CHANGES.md C7):
+**PdCoO2.** The 2024 parameters (from `admr_fracspace_method.py`: energy scale -789 meV, μ = -0.35, t = 1, t' = -0.0443, t'' = -0.1326, t''' = 0.0021, t_z = 0.01, t_z' = 0.005) converted to the new convention (shell value t_old / 2, see CHANGES.md C7), typed in units of the energy scale (`scale=-789.0`, CHANGES.md C17):
 
 ```
-TightBinding 'PdCoO2, 2024 parameters': onsite +276.15, 42 hopping vectors
-  |R| = 2.8634 A: 6 vectors, t = -394.5
-  |R| = 4.9595 A: 6 vectors, t = +17.494
-  |R| = 5.7268 A: 6 vectors, t = +52.295
-  |R| = 6.1829 A: 6 vectors, t = -3.945
-  |R| = 6.8137 A: 6 vectors, t = -1.9725
-  |R| = 7.5758 A: 12 vectors, t = -0.81718
+TightBinding 'PdCoO2, 2024 parameters': 42 hopping vectors, energy scale -789
+  onsite = -0.35 x scale = +276.15
+  |R| = 2.8634 A: 6 vectors, t = +0.5 x scale = -394.5
+  |R| = 4.9595 A: 6 vectors, t = -0.022172 x scale = +17.494
+  |R| = 5.7268 A: 6 vectors, t = -0.06628 x scale = +52.295
+  |R| = 6.1829 A: 6 vectors, t = +0.005 x scale = -3.945
+  |R| = 6.8137 A: 6 vectors, t = +0.0025 x scale = -1.9725
+  |R| = 7.5758 A: 12 vectors, t = +0.0010357 x scale = -0.81718
 ```
 
 At ε = 0 this gives 0.725 electrons per Pd, not 1. PdCoO2 should hold one electron per Pd, which needs ε_F = +569.1 meV with these hoppings (open question in the documentation). Surface at ε = 0: 24,136 triangles, area 5.3162 Å⁻², largest |ε| on a vertex 1.17 meV, median |cos(normal, velocity)| 0.99998.

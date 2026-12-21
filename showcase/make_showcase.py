@@ -165,14 +165,15 @@ md.append(f"![Folded sphere]({save(fig, '03_sphere_into_zone.png')})\n")
 md.append("## 4. Fermi surfaces from tight-binding models on the .cif lattice\n")
 scale = -789.0
 old = {1: 1.0, 2: -0.044344122151911115, 3: -0.1325595408156171, 7: 0.0020714352142975996, 4: 0.01, 5: 0.005}
-tb_pd = bzp.TightBinding.from_shells(pd.lattice, {s: scale * t / 2 for s, t in old.items()},
-                                     onsite=scale * -0.35, name="PdCoO2, 2024 parameters")
+tb_pd = bzp.TightBinding.from_shells(pd.lattice, {s: t / 2 for s, t in old.items()},
+                                     onsite=-0.35, scale=scale, name="PdCoO2, 2024 parameters")
 fs_pd = bzp.fermi_surface(tb_pd, 0.0, resolution=64)
 mu1 = bzp.level_for_electrons(tb_pd, 1.0, resolution=64)
 fs_pd1 = bzp.fermi_surface(tb_pd, mu1, resolution=64)
 md.append("**PdCoO2.** The 2024 parameters (from `admr_fracspace_method.py`: energy scale -789 meV, μ = -0.35, "
           "t = 1, t' = -0.0443, t'' = -0.1326, t''' = 0.0021, t_z = 0.01, t_z' = 0.005) converted to the new "
-          "convention (t_new = scale × t_old / 2, see CHANGES.md C7):\n")
+          "convention (shell value t_old / 2, see CHANGES.md C7), typed in units of the energy scale "
+          "(`scale=-789.0`, CHANGES.md C17):\n")
 md.append("```\n" + tb_pd.describe() + "\n```\n")
 md.append(f"At ε = 0 this gives {fs_pd.electrons_per_cell():.3f} electrons per Pd, not 1. "
           f"PdCoO2 should hold one electron per Pd, which needs ε_F = {mu1:+.1f} meV with these hoppings "
@@ -180,8 +181,8 @@ md.append(f"At ε = 0 this gives {fs_pd.electrons_per_cell():.3f} electrons per 
           f"{fs_pd.area:.4f} Å⁻², largest |ε| on a vertex {np.abs(fs_pd.energies).max():.2f} meV, "
           f"median |cos(normal, velocity)| {np.median(fs_pd.normal_alignment()):.5f}.\n")
 
-tb_pd_big = bzp.TightBinding.from_shells(pd.lattice, {s: scale * t / 2 for s, t in {**old, 4: 0.08, 5: 0.0}.items()},
-                                         onsite=scale * -0.35)
+tb_pd_big = bzp.TightBinding.from_shells(pd.lattice, {s: t / 2 for s, t in {**old, 4: 0.08, 5: 0.0}.items()},
+                                         onsite=-0.35, scale=scale)
 fs_big = bzp.fermi_surface(tb_pd_big, 0.0, resolution=64)
 fig = plt.figure(figsize=(14, 4.4))
 ax = fig.add_subplot(1, 3, 1, projection="3d")
@@ -218,8 +219,8 @@ for key, pars, sc in (("NCCO", dict(mu=0.11, t=1, tp=-0.19, tpp=0.095, tppp=0.02
     s4 = shell_with_length(c.lattice, np.sqrt(5) * a)
     sz = shell_with_length(c.lattice, np.sqrt(a ** 2 / 2 + cc ** 2 / 4))
     hop = {s1: -pars["t"], s2: -pars["tp"], s3: -pars["tpp"], s4: -pars["tppp"], sz: -pars["tz"] / 4}
-    tb = bzp.TightBinding.from_shells(c.lattice, {s: sc * v for s, v in hop.items() if v != 0},
-                                      onsite=-sc * pars["mu"], name=key)   # 2024 cuprate convention: epsilon = -mu - 2t(...)
+    tb = bzp.TightBinding.from_shells(c.lattice, {s: v for s, v in hop.items() if v != 0},
+                                      onsite=-pars["mu"], scale=sc, name=key)   # 2024 cuprate convention: epsilon = -mu - 2t(...)
     fs = bzp.fermi_surface(tb, 0.0, resolution=64)
     cup[key] = (c, tb, fs)
 md.append("**Cuprates.** The in-plane hoppings of the 2024 NCCO (`admr_NCCO_0p17_Original.py`) and Nd-LSCO "
@@ -302,7 +303,7 @@ md.append("*Colours mark the folded copies. The folded surface keeps the origina
 md.append("## 6. Deforming the lattice: the zone and the Fermi surface follow\n")
 F = np.diag([1.05, 1.0, 1.0])
 lat_s = pd.lattice.deformed(F, name="PdCoO2, +5% along x")
-tb_s = tb_pd.on_lattice(lat_s).with_onsite(tb_pd.onsite)
+tb_s = tb_pd.on_lattice(lat_s)
 fs_s = bzp.fermi_surface(tb_s, mu1, resolution=64)
 err = np.abs(tb_pd.energy(fs_s.vertices @ F) - mu1).max()
 md.append("`lattice.deformed(F)` applies a homogeneous deformation r → F·r to the lattice (strain, shear, "
