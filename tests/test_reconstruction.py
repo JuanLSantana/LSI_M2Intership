@@ -179,3 +179,40 @@ def test_draw_bands_with_and_without_folding(pdcoo2, pdcoo2_tb, sqrt3, gapped):
     assert np.allclose(r0.bands(path[0]), E3, atol=1e-9)
     # with the gap, the bands never touch along the path
     assert np.min(np.diff(Eg, axis=1)) > 1.0
+
+
+# ------------------------------------------------------------------ the four-panel view (CHANGES.md C23)
+def test_chain_segments_closes_a_circle():
+    t = np.linspace(0, 2 * np.pi, 201)
+    pts = np.stack([np.cos(t), np.sin(t), 0 * t], axis=1)
+    segs = np.stack([pts[:-1], pts[1:]], axis=1)
+    rng = np.random.default_rng(3)
+    shuffled = segs[rng.permutation(len(segs))]
+    flip = rng.random(len(segs)) < 0.5
+    shuffled[flip] = shuffled[flip][:, ::-1]            # some segments reversed
+    lines = bp.chain_segments(shuffled)
+    assert len(lines) == 1 and len(lines[0]) == 201
+    assert np.allclose(lines[0][0], lines[0][-1])        # closed
+
+
+def test_zone_top_is_where_the_kz_axis_leaves_the_zone(pdcoo2, sqrt3):
+    for lat in (pdcoo2.lattice, sqrt3):
+        top = bp.zone_top(lat.bz)
+        assert lat.bz.contains(np.array([0, 0, top * (1 - 1e-9)]))
+        assert not lat.bz.contains(np.array([0, 0, top * (1 + 1e-6)]))
+
+
+def test_draw_folded_panels(pdcoo2_tb, gapped):
+    mu = gapped.level_for_electrons(1.0, resolution=32)
+    fss = gapped.fermi_surfaces(mu, resolution=32)
+    original = bzp.fermi_surface(pdcoo2_tb, mu, resolution=32)
+    fig, axes = bp.draw_folded_panels(fss, gapped.lattice, original=original)
+    titles = [ax.get_title() for ax in axes.ravel()]
+    assert titles[0].startswith("k_z = 0.000") and titles[1].startswith("k_y") and titles[3].startswith("k_x")
+    top = bp.zone_top(gapped.lattice.bz)
+    kz = float(titles[2].split("=")[1].split()[0])
+    assert 0.8 * top < kz < top
+    # every panel has: two zone outlines, and line collections for the original and each band
+    for ax in axes.ravel():
+        assert len(ax.lines) >= 2 and len(ax.collections) >= 1
+    plt.close(fig)
