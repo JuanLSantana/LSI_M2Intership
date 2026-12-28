@@ -21,6 +21,22 @@ def test_from_vectors_symmetrizes(pdcoo2):
     assert np.allclose(tb.energy(k), tb.energy(-k))
 
 
+def test_energy_scale(pdcoo2, pdcoo2_tb, rng):
+    """Values typed in units of scale give the same model as absolute values (CHANGES.md C17)."""
+    lat = pdcoo2.lattice
+    rel = bzp.TightBinding.from_shells(lat, {1: -1.0, 2: 0.19}, onsite=0.3, scale=420.0)
+    ab = bzp.TightBinding.from_shells(lat, {1: -420.0, 2: 0.19 * 420.0}, onsite=0.3 * 420.0)
+    k = (rng.random((100, 3)) - 0.5) * 4
+    assert np.allclose(rel.energy(k), ab.energy(k))
+    assert np.allclose(rel.velocity(k), ab.velocity(k))
+    assert rel.scale == 420.0 and ab.scale == 1.0
+    # with_onsite takes units of scale, on_lattice keeps the scale and the absolute values
+    assert np.isclose(rel.with_onsite(0.5).onsite, 210.0)
+    same = pdcoo2_tb.on_lattice(lat)
+    assert same.scale == pdcoo2_tb.scale and np.array_equal(same.t, pdcoo2_tb.t)
+    assert same.onsite == pdcoo2_tb.onsite
+
+
 @pytest.fixture(scope="module")
 def fs(pdcoo2_tb):
     return bzp.fermi_surface(pdcoo2_tb, 0.0, resolution=48)

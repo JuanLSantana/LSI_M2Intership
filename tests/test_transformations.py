@@ -37,6 +37,11 @@ def test_fold_twice_equals_fold_once(fs):
     once = bzp.fold(fs, s4)
     assert np.isclose(twice.area, once.area)
     assert np.allclose(np.sort(np.round(twice.centroids, 6), axis=0), np.sort(np.round(once.centroids, 6), axis=0))
+    # same folded copies, counted with respect to the original lattice (CHANGES.md F1);
+    # triangles keep their order through folding, so the two partitions can be compared directly
+    c_once, c_twice = bzp.fold_classes(once), bzp.fold_classes(twice)
+    assert len(np.unique(c_once)) == len(np.unique(c_twice))
+    assert len(set(zip(c_once, c_twice))) == len(np.unique(c_once))
 
 
 def test_deformation_moves_surface_consistently(pdcoo2_tb):

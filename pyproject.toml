@@ -4,16 +4,20 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "brillouinzone"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Brillouin zones and Fermi surfaces built from .cif files, with folding into new periodicities"
 requires-python = ">=3.10"
 dependencies = ["numpy", "scipy", "scikit-image", "pymatgen", "matplotlib"]
 
 [project.optional-dependencies]
 test = ["pytest"]
+tutorials = ["jupyterlab"]
 
 [tool.setuptools]
 packages = ["brillouinzone"]
+
+[tool.setuptools.dynamic]
+version = {attr = "brillouinzone.__version__"}
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
