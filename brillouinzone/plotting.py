@@ -15,6 +15,7 @@ import scipy.optimize
 import scipy.spatial
 
 from .folding import fold_classes
+from .reconstruction import ordering_vectors
 
 
 def draw_zone(ax, bz, color="k", alpha=0.08, edge_alpha=0.6, lw=0.8, offset=(0, 0, 0)):
@@ -219,3 +220,70 @@ def _interior_point(H, margin=1e-6):
     if res.status != 0 or res.x[3] < margin:
         return None
     return res.x[:3]
+
+
+# ---------------------------------------------------------------- band structure (spaghetti) plots
+def k_path(points, labels=None, n_per_inverse_angstrom: float = 200.0):
+    """Straight segments between k points, for a band-structure plot.
+
+    Parameters
+    ----------
+    points : (P, 3) Cartesian k points (inverse Angstrom) visited in order, for
+        example ``np.array([(0, 0, 0), (1/2, 0, 0), (1/3, 1/3, 0), (0, 0, 0)]) @ crystal.conventional.B``
+        for Gamma - M - K - Gamma of a hexagonal crystal.
+    labels : one label per point (e.g. ``["Γ", "M", "K", "Γ"]``)
+    n_per_inverse_angstrom : sampling density along the path
+
+    Returns ``(k, x, ticks, labels)``: k (S, 3) the sampled points, x (S,) the
+    distance travelled along the path (inverse Angstrom), ticks the x of each
+    given point. The distance is in inverse Angstrom so that slopes in the plot
+    are real velocities.
+    """
+    P = np.asarray(points, dtype=float)
+    labels = list(labels) if labels is not None else [""] * len(P)
+    ks, xs, ticks = [], [], [0.0]
+    x0 = 0.0
+    for a, b in zip(P[:-1], P[1:]):
+        L = float(np.linalg.norm(b - a))
+        n = max(int(np.ceil(L * n_per_inverse_angstrom)), 2)
+        t = np.linspace(0.0, 1.0, n)
+        ks.append(a + t[:, None] * (b - a))
+        xs.append(x0 + t * L)
+        x0 += L
+        ticks.append(x0)
+    return np.concatenate(ks), np.concatenate(xs), np.array(ticks), labels
+
+
+def draw_bands(ax, model, path, color="k", lw=1.2, ls="-", label=None, level=None, fold_into=None, **kwargs):
+    """Band-structure ("spaghetti") plot of ``model`` along ``path`` (from ``k_path``).
+
+    Works with and without folding:
+
+    * a single band (``TightBinding``, ``FunctionDispersion``): draws epsilon(k);
+    * a ``TightBinding`` with ``fold_into=superlattice``: draws the N folded copies
+      epsilon(k + Q_j), without gaps (the bands that ``folding.fold`` cuts the
+      surface into);
+    * a ``reconstruction.Reconstruction``: draws its N bands, gaps included.
+
+    ``level`` draws a horizontal dashed line (e.g. the Fermi level). Returns the
+    energies drawn, shape (S, number of bands).
+    """
+    k, x, ticks, labels = path
+    if hasattr(model, "bands"):
+        E = model.bands(k)
+    elif fold_into is not None:
+        Q = ordering_vectors(model.lattice, fold_into)
+        E = np.sort(model.energy(k[:, None, :] + Q.cartesian), axis=1)
+    else:
+        E = model.energy(k)[:, None]
+    for b in range(E.shape[1]):
+        ax.plot(x, E[:, b], color=color, lw=lw, ls=ls, label=label if b == 0 else None, **kwargs)
+    for t in ticks:
+        ax.axvline(t, color="0.75", lw=0.6, zorder=0)
+    if level is not None:
+        ax.axhline(level, color="tab:blue", lw=0.8, ls="--", zorder=0)
+    ax.set_xticks(ticks)
+    ax.set_xticklabels(labels)
+    ax.set_xlim(ticks[0], ticks[-1])
+    ax.set_ylabel("Energy")
+    return E
