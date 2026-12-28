@@ -3,6 +3,8 @@
 Run from the repository root:   python showcase/make_showcase.py
 Every number in SHOWCASE.md is computed by this script; nothing is typed by hand.
 """
+import fractions
+import itertools
 import sys
 import time
 import warnings
@@ -350,6 +352,86 @@ for r in (0.1, 0.25, 0.6):
 md.append("\nVelocities: on every surface above the velocity is perpendicular to the surface to better than "
           "1 part in 10⁴ (median). `notes/check_2024_rotation_bug.py` rebuilds the 2024 PdCoO2 calculation and "
           "shows what the 90° rotation did to the velocities; the numbers are in CHANGES.md (B1).\n")
+# ------------------------------------------------------------------ 8. reconstruction with gaps
+md.append("## 8. Reconstruction with gaps (first prototype)\n")
+md.append("`brillouinzone/reconstruction.py` builds, for each k of the new zone, the matrix "
+          "H_ij(k) = ε(k + Q_i) δ_ij + Δ (i ≠ j) and diagonalises it (CHANGES.md R12, C18-C22). The new period "
+          "comes from the ordering vector: `superlattice_from_ordering(lattice, [(1/3, 1/3, 0)], basis=crystal.conventional)` "
+          "is the 120° order of PdCrO2 written in the hexagonal setting of Takatsu et al. (2014); the Q_j are "
+          "generated exactly from it. Here the PdCoO2 lattice and hoppings are used to test the code, with an "
+          "isotropic gap Δ = 20 meV (the model value of Sunko et al., 2020).\n")
+third = fractions.Fraction(1, 3)
+sl_r = bzp.superlattice_from_ordering(pd.lattice, [(third, third, 0)], basis=pd.conventional)
+rec = bzp.Reconstruction(tb_pd, sl_r, bzp.IsotropicGap(20.0))
+rec0 = bzp.Reconstruction(tb_pd, sl_r, bzp.IsotropicGap(0.0))
+t0 = time.time()
+rec.on_grid(64)
+dt_grid = time.time() - t0
+mu_r = rec.level_for_electrons(1.0, resolution=64)
+fss_r = rec.fermi_surfaces(mu_r, resolution=64)
+M_r = np.rint(pd.lattice.to_fractional(sl_r.A)).astype(int)
+md.append(f"New lattice: M = {M_r.tolist()} (N = {rec.N}). Ordering vectors (fractional, original reciprocal basis): "
+          f"{rec.Q!r}; |Q_2| = {np.linalg.norm(rec.Q.cartesian[1]):.4f} Å⁻¹ = 4π/(3a). "
+          f"Diagonalising on the 64³ grid of the new zone took {dt_grid:.1f} s. "
+          f"Fermi level for 1 electron per Pd: {mu_r:+.1f} meV with the gap, {mu1:+.1f} meV without.\n")
+md.append("| Band | Electrons in it per new cell | Surface area (Å⁻²) | Median \\|cos(normal, velocity)\\| |")
+md.append("| --- | --- | --- | --- |")
+for fs in fss_r:
+    md.append(f"| {fs.band_index + 1} | {2 * fs.filling:.4f} | {fs.area:.4f} | {np.median(fs.normal_alignment()):.6f} |")
+md.append(f"\nFull bands below ε_F: {sum(np.all(rec.on_grid(64)[..., b] < mu_r) for b in range(rec.N))}. Total electrons per "
+          f"original cell: {rec.electrons_per_original_cell(mu_r, resolution=64):.4f}.\n")
+pts = np.array([(0, 0, 0), (0.5, 0, 0), (third, third, 0), (0, 0, 0)], dtype=float) @ pd.conventional.B
+path = bp.k_path(pts, ["Γ", "M", "K", "Γ"])
+fig = plt.figure(figsize=(14, 4.6))
+ax = fig.add_subplot(1, 3, 1)
+bp.draw_bands(ax, tb_pd, path, color="0.6", lw=2.5, label="original band")
+bp.draw_bands(ax, tb_pd, path, fold_into=sl_r, color="tab:blue", lw=0.9, ls="--", label="folded, Δ = 0")
+bp.draw_bands(ax, rec, path, color="k", lw=1.0, level=mu_r, label="reconstructed, Δ = 20 meV")
+ax.set_ylabel("Energy (meV)")
+ax.legend(fontsize=7, loc="lower right")
+ax.set_title("Γ-M-K-Γ of the original zone (k_z = 0)", fontsize=9)
+ax = fig.add_subplot(1, 3, 2)
+# find a point of the k_z = 0 plane where two folded copies cross exactly at the Fermi level (Delta = 0) ...
+g = np.linspace(-1.0, 1.0, 801)
+K2 = np.stack(np.meshgrid(g, g, [0.0], indexing="ij"), axis=-1).reshape(-1, 3)
+K2 = K2[sl_r.bz.contains(K2)]
+e_copies = tb_pd.energy(K2[:, None, :] + rec.Q.cartesian) - mu_r
+pairs = list(itertools.combinations(range(rec.N), 2))
+score = np.min([np.abs(e_copies[:, i]) + np.abs(e_copies[:, j]) for i, j in pairs], axis=0)
+best = int(np.argmin(score))
+i_c, j_c = pairs[int(np.argmin([np.abs(e_copies[best, i]) + np.abs(e_copies[best, j]) for i, j in pairs]))]
+k_cross = K2[best]
+# ... and cut through it along the difference of the two velocities, where the copies separate fastest
+v_i, v_j = (tb_pd.velocity(k_cross + rec.Q.cartesian[n]) for n in (i_c, j_c))
+d = (v_i - v_j) * np.array([1.0, 1.0, 0.0])
+d /= np.linalg.norm(d)
+path_c = bp.k_path(np.array([k_cross - 0.03 * d, k_cross, k_cross + 0.03 * d]), ["−0.03 Å⁻¹", "crossing", "+0.03 Å⁻¹"],
+                   n_per_inverse_angstrom=20000)
+bp.draw_bands(ax, tb_pd, path_c, fold_into=sl_r, color="tab:blue", lw=0.9, ls="--")
+bp.draw_bands(ax, rec, path_c, color="k", lw=1.2, level=mu_r)
+ax.set_ylim(mu_r - 120, mu_r + 120)
+ax.set_ylabel("Energy (meV)")
+ax.set_title(f"Through a crossing at ε_F, k = ({k_cross[0]:.3f}, {k_cross[1]:.3f}, 0) Å⁻¹", fontsize=9)
+ax = fig.add_subplot(1, 3, 3)
+folded_r = bzp.fold(bzp.fermi_surface(tb_pd, mu1, resolution=64), sl_r)
+bp.draw_cut(ax, folded_r, sl_r.bz, color="tab:blue", lw=3.0, zone_color="k")
+colours = ["tab:red", "tab:green", "tab:purple"]
+for fs in fss_r:
+    bp.draw_cut(ax, fs, None, color=colours[fs.band_index % 3], lw=1.6)
+    ax.plot([], [], color=colours[fs.band_index % 3], label=f"band {fs.band_index + 1}, Δ = 20 meV")
+ax.plot(*k_cross[:2], "k+", ms=8)
+ax.plot([], [], color="tab:blue", lw=3.0, label="folded, Δ = 0 (fold)")
+ax.legend(fontsize=7)
+ax.set_title("k_z = 0 cut in the new zone", fontsize=9)
+for a in fig.axes:
+    a.tick_params(labelsize=7)
+md.append(f"![Reconstruction]({save(fig, '08_reconstruction.png')})\n")
+md.append("*Left: along Γ-M-K-Γ of the original zone, the original band (grey), its three folded copies ε(k + Q_j) "
+          "without gap (blue, dashed) and the reconstructed bands (black). Centre: a short cut through a point where two "
+          "folded copies cross exactly at ε_F; the gap of 2Δ = 40 meV opens there. Right: the folded surface (blue) and the reconstructed "
+          "surfaces, one colour per band, in the new zone. With Δ = 0 the reconstructed bands are exactly the "
+          "folded copies (test T5).*\n")
+
 md.append(f"\n*Generated in {time.time() - t_start:.0f} s.*\n")
 (ROOT / "showcase" / "SHOWCASE.md").write_text("\n".join(md), encoding="utf-8")
 print("wrote showcase/SHOWCASE.md and", len(list(FIG.glob('*.png'))), "figures")
