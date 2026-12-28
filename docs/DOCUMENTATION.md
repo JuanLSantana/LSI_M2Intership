@@ -197,9 +197,37 @@ This is pure relabelling: bands are not coupled and no gaps open (CHANGES.md O2)
 
 ### 3.7 Plotting (`plotting.py`)
 
-`draw_zone(ax3d, bz)`, `draw_surface(ax3d, fs, by=None | "label" | "velocity" | array)`, `equal_3d(ax3d, radius)`, `draw_cut(ax2d, fs, bz, normal, offset, by="label")` for a k_z = 0 cut with the zone section. See `showcase/make_showcase.py` for complete examples.
+`draw_zone(ax3d, bz)`, `draw_surface(ax3d, fs, by=None | "label" | "velocity" | array)`, `equal_3d(ax3d, radius)`, `draw_cut(ax2d, fs, bz, normal, offset, by="label")` for a k_z = 0 cut with the zone section. `k_path(points, labels)` and `draw_bands(ax2d, model, path, level=None, fold_into=None)` for band-structure plots, with or without folding (3.8). See `showcase/make_showcase.py` for complete examples.
 
 Real-space cells: `draw_cell(ax3d, A, origin)` draws the cell spanned by the rows of `A`. `draw_primitive_in_conventional(ax3d, crystal, pieces=False)` shows the conventional cell as N primitive cells: drawn whole from the N lattice points of the conventional cell (`pieces=False`), or cut into the parts that fill the conventional cell, one colour per primitive cell (`pieces=True`, pieces from `primitive_pieces(lattice, cell)`; each colour adds up to one primitive volume, tested). Tutorial 1, section 4b.
+
+### 3.8 Reconstruction with gaps (`reconstruction.py`, first prototype)
+
+What it is for: a new periodicity (magnetic order, charge order...) folds the band into an N times smaller zone, and the order opens gaps where the folded copies cross. `fold` (3.6) only does the folding. This module does both. Physics and choices: the design page "Design: Fermi surface reconstruction with gaps" and CHANGES.md R12, C18-C22.
+
+**Step 1, the new lattice.** Either `lattice.supercell(M)` as in 3.6, or from the ordering vector:
+
+```python
+import fractions
+third = fractions.Fraction(1, 3)
+new = bzp.superlattice_from_ordering(crystal.lattice, [(third, third, 0)], basis=crystal.conventional)
+```
+
+`basis=crystal.conventional` means q is written in the reciprocal basis of the conventional (hexagonal) cell, as in papers. The function looks for every lattice vector R with q·R a multiple of 2π, which is the definition of the new lattice, using integers only, and returns it with short vectors (`reduced_basis`, C19).
+
+**Step 2, the Q_j.** `Q = bzp.ordering_vectors(crystal.lattice, new)`. `Q.N` is N; `Q.numerators` (integers) over N are the fractional coordinates in the original reciprocal basis, exactly; `Q.cartesian` in Å⁻¹; Q_1 = 0. Printing `Q` shows the fractions, e.g. `(0, 0, 0), (-2/3, -1/3, -1/3), (2/3, 1/3, 1/3)`.
+
+**Step 3, the coupling.** `gap = bzp.IsotropicGap(20.0)`: Δ = 20 (in the units of the dispersion, here meV) between every pair of coupled states. Where two copies cross, they split by 2Δ.
+
+**Step 4, H and its bands.** `rec = bzp.Reconstruction(tb, new, gap)`. For k in the new zone,
+
+$$ H_{ij}(\mathbf{k}) = \varepsilon(\mathbf{k}+\mathbf{Q}_i)\,\delta_{ij} + (1-\delta_{ij})\,\Delta. $$
+
+`rec.hamiltonian(k)` returns these matrices, shape (..., N, N). `rec.bands(k)` their eigenvalues in ascending order (`numpy.linalg.eigh`), shape (..., N): band 0 is the lowest. `rec.on_grid(64)` does this once on the grid of the new zone and keeps the result. `rec.level_for_electrons(1.0)` finds the Fermi level for 1 electron per *original* cell, counting all bands.
+
+**Step 5, the Fermi surfaces.** `surfaces = rec.fermi_surfaces(mu)`: a list with one ordinary `FermiSurface` per band that crosses `mu`, each with `band_index`. They live in the new zone, and everything of 3.5 and 3.7 works on them (`area`, `velocities`, `normal_alignment`, `draw_cut`...). The velocity of band b is Σ_j |ψ_bj|² v(k + Q_j), from the eigenvector ψ_b (Hellmann-Feynman theorem).
+
+**Band-structure plot.** `path = bp.k_path(points, labels)` with Cartesian points (e.g. `np.array([(0, 0, 0), (0.5, 0, 0), (1/3, 1/3, 0), (0, 0, 0)]) @ crystal.conventional.B` for Γ-M-K-Γ), then `bp.draw_bands(ax, tb, path)` (one band), `bp.draw_bands(ax, tb, path, fold_into=new)` (folded copies, no gap) or `bp.draw_bands(ax, rec, path, level=mu)` (reconstructed). Showcase section 8 has the full example.
 
 ## 4. Checks you can rely on
 
@@ -213,12 +241,14 @@ All in `tests/`, run on the five .cif files where relevant:
 - Fermi surface inside the zone; vertices on the iso-energy to 0.2% of the bandwidth; velocities normal to the surface (median |cos| > 0.9999); area converged to 0.2%; same area in the cell and in the zone; sphere of radius r has area 4πr² to 1%;
 - cells: the conventional cell holds as many lattice points as the volume ratio, and its primitive pieces add up to one primitive volume per colour and fill it exactly;
 - folding: area kept, all triangles in the new zone, energies still on the surface, at most N copies, folding twice = once;
-- deformation: ε(Fᵀk) = level on the deformed surface; electron count unchanged.
+- deformation: ε(Fᵀk) = level on the deformed surface; electron count unchanged;
+- reconstruction (`tests/test_reconstruction.py`): exactly N vectors Q_j, closed under addition, all reciprocal vectors of the new lattice; the 120° order gives N = 3 and |Q| = 4π/(3a); H Hermitian; bands identical in every new zone; Δ = 0 gives exactly the sorted folded copies; splitting 2Δ at a crossing; electron count kept; velocities normal to the surfaces and equal to finite differences; band plot with and without folding.
 
 ## 5. Limits
 
 - One band at a time. Several bands: call `fermi_surface` once per band.
-- No gap opening in folding (needs a coupled Hamiltonian).
+- Gaps: only an isotropic gap so far (3.8), no spin, no k-dependent gap.
+- With Δ = 0, `Reconstruction.fermi_surfaces` cuts the corners where folded copies cross: total area about 2.5% low at resolution 48, converging with the grid. Use `fold` for the gapless case.
 - Hoppings do not change with deformation.
 - Marching cubes can miss pockets smaller than about two grid steps; raise `resolution`.
 - Triangles cut by a zone face are kept whole, so they stick out of the zone by less than one grid step. Areas and weights are exact; only plots show it.
@@ -233,8 +263,9 @@ All in `tests/`, run on the five .cif files where relevant:
 | `brillouinzone/tightbinding.py` | `TightBinding`, `FunctionDispersion` |
 | `brillouinzone/fermisurface.py` | `FermiSurface`, `fermi_surface`, `move_faces_into_zone`, `level_for_electrons` |
 | `brillouinzone/folding.py` | `fold`, `fold_classes`, `supercell_matrix_2d` |
-| `brillouinzone/plotting.py` | Matplotlib helpers |
-| `tests/` | 55 tests |
+| `brillouinzone/reconstruction.py` | `superlattice_from_ordering`, `ordering_vectors`, `reduced_basis`, `IsotropicGap`, `Reconstruction`, `ReconstructedBand` |
+| `brillouinzone/plotting.py` | Matplotlib helpers, including `k_path` and `draw_bands` |
+| `tests/` | 69 tests |
 | `showcase/` | `make_showcase.py`, `SHOWCASE.md`, `figures/` |
 | `tutorials/` | Six notebooks with exercises (`README.md` for setup) |
 | `notes/check_2024_rotation_bug.py` | Reproduces CHANGES.md B1 |

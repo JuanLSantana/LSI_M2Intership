@@ -14,6 +14,7 @@ The 2024 code itself (`m2_2024/`) has not been edited. Everything new is in `bri
 
 | Date | Entries | What |
 | --- | --- | --- |
+| 2026-12-28 | R12, C18-C22, O2-O4 | First prototype of the reconstruction with gaps (design approved by JLo on 28 December, Steps 1 to 5, isotropic gap): new module `brillouinzone/reconstruction.py`, band-structure plot in `plotting.py`, 14 tests, showcase section 8 |
 | 2026-12-21 | R11, C17 | After JLo's questions on tutorial 2: energy scale for tight-binding models (`scale=`), version 0.3.0; tutorial 2 explains units, the velocity formula and the bend of the cuprate contour in exercise 6 |
 | 2026-12-21 | R10 | Package version 0.2.0; every tutorial prints which copy of the package it loaded; troubleshooting section for VS Code; fresh-install check on Python 3.12 to 3.14 |
 | 2026-12-11 | R9, C15-C16 | After JLo's review of tutorial 1: outside libraries written with their full names, pymatgen attributes of `Crystal` renamed `pmg_...`; new drawing of the conventional cell as primitive cells; tutorials 0 and 1 extended |
@@ -63,6 +64,12 @@ The 2024 code itself (`m2_2024/`) has not been edited. Everything new is in `bri
 - Tutorial 2, exercise 6: the solution adds the square |k_x|, |k_y| ≤ π/a and a zoom on a grid 25 times finer, and explains why the ε = 0 contour bends near the black outline. JLo saw the contour curve near the zone boundary and asked whether it was a resolution problem. It is not: the band is mirror symmetric about k_x = π/a, so the contour crosses that line at a right angle (checked: v_x = 0 to 10⁻¹⁵ there), but the zone of the real body-centred tetragonal lattice, cut at k_z = 0, reaches |k_x| = (π/a)(1 + a²/c²) = 1.1036 π/a for Nd2CuO4, because its faces there belong to tilted reciprocal vectors such as (2π/a, 0, 2π/c). Between π/a and 1.1036 π/a the contour is the mirror image of the part inside, so it bends back. The marching-cubes cut at k_z = 0 agrees: largest |ε| on its points 0.008, 0.002 and 0.0006 (units of t) at resolutions 32, 64 and 128, with points out to the same 1.10 π/a edge at every resolution.
 - `showcase/make_showcase.py`: `tb_pd.on_lattice(lat_s).with_onsite(tb_pd.onsite)` became `tb_pd.on_lattice(lat_s)`. The `with_onsite` call did nothing (`on_lattice` already keeps the onsite energy) and would have been wrong with C17, where `with_onsite` takes units of the scale.
 - Version 0.3.0: the tutorials use `scale=`, which 0.2.0 does not have. The check line of every tutorial and `tutorials/README.md` now ask for 0.3.0 or newer.
+
+**R12. Reconstruction with gaps, first prototype** (2026-12-28). Design page: "Design: Fermi surface reconstruction with gaps" (Claude Doc, 21 December 2026), approved by JLo for Steps 1 to 5 with an isotropic gap, on the PdCoO2 .cif file and hoppings (decisions D1 to D4 and D6 of that page).
+- New module `brillouinzone/reconstruction.py`: `superlattice_from_ordering`, `ordering_vectors` / `OrderingVectors`, `reduced_basis`, `IsotropicGap`, `Reconstruction`, `ReconstructedBand`. No existing module was changed except `brillouinzone/__init__.py` (exports) and `brillouinzone/plotting.py` (two new functions at the end, C22).
+- New tests `tests/test_reconstruction.py` (14 tests, numbered T1 to T8 as on the design page; 69 tests in all).
+- Showcase section 8 and figure `08_reconstruction.png`. Figures 01 to 07 regenerate byte-identical.
+- Not done yet, on purpose (D1): unfolded weights in plots, orbit areas, the k-dependent gap, spin, PdCrO2 itself, a tutorial. `ReconstructedBand.weights` exists because the velocity needs it.
 
 ## B. Bugs and problems found in the 2024 code
 
@@ -161,6 +168,18 @@ The 2024 code itself (`m2_2024/`) has not been edited. Everything new is in `bri
 - `describe()` prints the scale and every value twice, e.g. `t = +0.5 x scale = -394.5`.
 - Test: `test_energy_scale` (55 tests in all).
 
+**C18. The new period and the Q_j are computed exactly from integers (design section 2, Steps 1 and 2).**
+- `superlattice_from_ordering(lattice, q, basis=None)` takes ordering vectors in fractional coordinates, read as exact fractions (`fractions.Fraction`; floats are converted with denominators up to 1000), optionally in the reciprocal basis of another cell (`basis=crystal.conventional` for the hexagonal setting). A lattice vector n·A belongs to the new lattice when f·n is an integer for every q (f: q in the original reciprocal basis). The vectors that pass in [0, L)³ plus L·e₁, L·e₂, L·e₃ (L the common denominator) are reduced to a basis by an integer Hermite normal form (`_hermite_basis`, Euclid's algorithm on rows, no rounding).
+- `ordering_vectors(lattice, superlattice)` lists the N = |det M| vectors Q_j as integer numerators over N in the original reciprocal basis: the rows of inv(M)ᵀ = adj(M)ᵀ / det M combined with integer coefficients, one per distinct value modulo 1. Exactly N always come out (checked), Q_1 = 0 first, each replaced by its shortest equivalent for readable plots. Nothing is typed in Å⁻¹, so the Q_j follow any deformation of the lattice (design section 3).
+
+**C19. Supercells get a short basis before their grid is used.** `reduced_basis(lattice)` returns the same lattice with LLL-reduced, right-handed vectors. Found while building the prototype: `superlattice_from_ordering` first gave M = [[1, 0, 1], [0, 1, 2], [0, 0, 3]] for the 120° order of PdCoO2, a correct but very skewed basis. On its fractional grid the Δ = 0 surfaces had an area 27% too large at resolution 48 (14% at 96) and vertices up to 73 meV off the Fermi level. With the reduced basis (M = [[−2, 1, 0], [1, −2, 0], [0, −1, 1]]) the error is −2.5% at 48 and −1.4% at 96, the remaining part being C21's corner cutting. `superlattice_from_ordering` returns a reduced lattice, and `Reconstruction` reduces whatever lattice it is given (its `lattice` attribute is that reduced copy; the lattice points are the same).
+
+**C20. Isotropic gap only, as the first term of a shell expansion.** `IsotropicGap(delta, q=None)`: the same Δ between every pair of coupled states (all pairs by default; with `q`, only states differing by ±q). It is the R = 0 term of the k-dependent gap written as weights on neighbour shells that JLo proposed on 28 December (the next step, after review). H is filled from the upper triangle and completed by its conjugate transpose, so it is Hermitian whatever the coupling (design section 1, condition 1).
+
+**C21. Diagonalise once, store eigenvalues only.** `Reconstruction.on_grid(resolution)` diagonalises H on the fractional grid of the new lattice (same grid as `fermi_surface`) with `numpy.linalg.eigh`, in chunks of 50,000 k points, and keeps only the eigenvalues (n₁, n₂, n₃, N). `fermi_surfaces(level)` runs marching cubes on each stored band with the same steps as `fermi_surface`; changing the level never diagonalises again. Eigenvectors are computed only at the vertices, for velocities (Hellmann-Feynman: v_b = Σ_j |ψ_bj|² v(k + Q_j), exact for a k-independent coupling, tested against finite differences). Those five lines of `fermi_surface` are repeated in `fermi_surfaces` rather than shared, to leave `fermisurface.py` untouched; they could be shared later. With Δ = 0 the sorted bands have sharp edges where copies cross, and marching cubes cuts those corners: the total area is 2.5% below the folded area at resolution 48, converging with the grid (test T5 allows 4%). With a gap the bands are smooth and the velocities are normal to the surfaces to better than 1 part in 10⁴.
+
+**C22. Band-structure (spaghetti) plot, with and without folding (D4).** In `plotting.py`: `k_path(points, labels)` samples straight segments between Cartesian k points (distance in Å⁻¹, so slopes are velocities); `draw_bands(ax, model, path, level=None, fold_into=None)` draws one band (`TightBinding`), the N folded copies of a band without gap (`fold_into=superlattice`), or the N bands of a `Reconstruction`. Tested: the unfolded band is one of the folded copies, and Δ = 0 draws exactly the folded copies.
+
 ## F. Bugs found in the rewrite
 
 **F1. Folded copies counted against the wrong lattice after folding twice.**
@@ -172,12 +191,16 @@ The 2024 code itself (`m2_2024/`) has not been edited. Everything new is in `bri
 
 - Everything that needs `cuprates_transport` (conductivity, ADMR, the `BandStructure` subclass). Kept in `m2_2024/secondary/` for reference.
 - ConvexHull re-meshing after translation (abandoned in 2024 itself).
-- The irreducible-zone experiments and the high-symmetry band-diagram plots (`examples/1_bz_from_cif/Visualizing_High_Symm_Points_and_Clipping.py`). A band-structure path tool could be added later with pymatgen's `HighSymmKpath`.
+- The irreducible-zone experiments and the high-symmetry band-diagram plots (`examples/1_bz_from_cif/Visualizing_High_Symm_Points_and_Clipping.py`). A simple band-structure plot now exists (`k_path`, `draw_bands`, C22), with points given by hand; pymatgen's `HighSymmKpath` is still not used, because its frame depends on the pymatgen version (B7).
 
 ## O. Open questions found along the way
 
 **O1. PdCoO2 filling with the 2024 parameters.** With the 2024 PdCoO2 hoppings and μ = −0.35 the band holds 0.725 electrons per Pd at ε = 0, not 1. One electron per Pd needs ε_F = +569 meV with the same hoppings. Either μ in 2024 meant something else, or the fit needs revisiting.
 
 **O2. Folding with gaps.** Real reconstruction opens gaps where folded sheets cross. That needs a coupling between k and k + Q (a matrix Hamiltonian). Not implemented; it is a physics choice.
+*Update 2026-12-28:* first prototype with an isotropic gap (R12, C18-C22). Still open: k-dependent gap, spin, weights.
 
 **O3. PdCrO2 magnetic cell.** The showcase uses the in-plane √3 × √3 cell of 120° order. The actual magnetic cell of PdCrO2, including its stacking along c, must be taken from the literature before folding for PdCrO2.
+*Update 2026-12-28:* Takatsu et al. (2014, arXiv:1403.2804) give ordering vectors (1/3, 1/3, 0) and (1/3, 1/3, 1/2) in the hexagonal setting and a magnetic cell 2a + b, a + 2b, 2c; Hicks et al. (2015, arXiv:1504.08104) use a minimal 6-site cell. `superlattice_from_ordering` can now build the cell from those vectors; the full 3D cell is the next stage (D6).
+
+**O4. Two √3 × √3 cells on the rhombohedral lattice.** The showcase's folding (section 5, M = [[1, 1, 0], [−1, 2, 0], [0, 0, 1]]) corresponds to the ordering vector (2/3, −1/3, 0) of the hexagonal setting, not to Takatsu's (1/3, 1/3, 0), which gives M = [[−2, 1, 0], [1, −2, 0], [0, −1, 1]]: the same in-plane cell with a different third vector. In the rhombohedral lattice these two vectors are not equivalent (their difference is not a reciprocal vector). For PdCoO2 both give the same areas (checked to 10⁻⁵), presumably because they are related by a symmetry of the crystal; this was not proved. Section 8 uses Takatsu's.
