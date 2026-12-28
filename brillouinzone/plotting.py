@@ -370,8 +370,8 @@ def zone_top(bz) -> float:
 BAND_COLOURS = ("tab:red", "tab:green", "tab:purple", "tab:orange", "tab:brown", "tab:pink")
 
 
-def draw_folded_panels(surfaces, lattice, original=None, original_lattice=None, kz_max=None, axes=None,
-                       colours=BAND_COLOURS, lw=1.6, title=None):
+def draw_folded_panels(surfaces, lattice, original=None, original_lattice=None, kz_max=None, ky=0.0, kx=0.0,
+                       axes=None, colours=BAND_COLOURS, lw=1.6, title=None):
     """The standard view of folded or reconstructed Fermi surfaces: four 2D cuts (JLo, 28 December 2026).
 
     =========  ================================  =====================
@@ -379,8 +379,8 @@ def draw_folded_panels(surfaces, lattice, original=None, original_lattice=None, 
     =========  ================================  =====================
     [0, 0]     k_z = 0                           k_x, k_y
     [0, 1]     k_z = kz_max (top of the zone)    k_x, k_y
-    [1, 0]     k_y = 0                           k_x, k_z
-    [1, 1]     k_x = 0                           k_y, k_z
+    [1, 0]     k_y = ky (default 0)              k_x, k_z
+    [1, 1]     k_x = kx (default 0)              k_y, k_z
     =========  ================================  =====================
 
     Every panel shows the new zone (black), the original zone (grey), the original,
@@ -399,6 +399,8 @@ def draw_folded_panels(surfaces, lattice, original=None, original_lattice=None, 
     kz_max : the k_z of panel [0, 1]. Default: where the k_z axis leaves the new zone
         (``zone_top``), moved down by the height of the tallest triangle (about one grid
         step), so that the plane meets every piece of the surface. The value is in the title.
+    ky, kx : where the bottom-row planes cut (Å⁻¹). Move them off 0 to cut through pockets that
+        sit away from the axes, e.g. ky = kx = π/(2a) for the (π/2, π/2) pockets of a square lattice.
     axes : a 2 x 2 array of matplotlib axes to draw into; a new figure is made if None.
 
     Returns (fig, axes).
@@ -418,7 +420,7 @@ def draw_folded_panels(surfaces, lattice, original=None, original_lattice=None, 
     else:
         fig = axes[0, 0].figure
     # top row: the two k_x-k_y cuts; bottom row: the two cuts that contain the k_z axis
-    panels = [((0, 0), "xy", 0.0), ((0, 1), "xy", kz_max), ((1, 0), "xz", 0.0), ((1, 1), "yz", 0.0)]
+    panels = [((0, 0), "xy", 0.0), ((0, 1), "xy", kz_max), ((1, 0), "xz", ky), ((1, 1), "yz", kx)]
     for (r, c), plane, value in panels:
         ax = axes[r, c]
         if original_lattice is not None:

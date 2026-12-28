@@ -216,3 +216,7 @@ def test_draw_folded_panels(pdcoo2_tb, gapped):
     for ax in axes.ravel():
         assert len(ax.lines) >= 2 and len(ax.collections) >= 1
     plt.close(fig)
+    # the bottom-row planes can be moved off the axes
+    fig, axes = bp.draw_folded_panels(fss, gapped.lattice, ky=0.25, kx=-0.1)
+    assert axes[1, 0].get_title().startswith("k_y = 0.250") and axes[1, 1].get_title().startswith("k_x = -0.100")
+    plt.close(fig)

@@ -229,7 +229,7 @@ $$ H_{ij}(\mathbf{k}) = \varepsilon(\mathbf{k}+\mathbf{Q}_i)\,\delta_{ij} + (1-\
 
 **Band-structure plot.** `path = bp.k_path(points, labels)` with Cartesian points (e.g. `np.array([(0, 0, 0), (0.5, 0, 0), (1/3, 1/3, 0), (0, 0, 0)]) @ crystal.conventional.B` for Γ-M-K-Γ), then `bp.draw_bands(ax, tb, path)` (one band), `bp.draw_bands(ax, tb, path, fold_into=new)` (folded copies, no gap) or `bp.draw_bands(ax, rec, path, level=mu)` (reconstructed). Showcase section 8 has the full example.
 
-**The standard view of folded surfaces** (C23). `fig, axes = bp.draw_folded_panels(rec.fermi_surfaces(mu), rec.lattice, original=bzp.fermi_surface(tb, level))` draws four cuts: top row k_z = 0 and the top of the new zone (both k_x-k_y), bottom row k_y = 0 (k_x-k_z) and k_x = 0 (k_y-k_z). Each has the new zone in black, the original zone in grey, the original surface dotted and one colour per band. It also accepts the result of `fold`. For a single cut by any coordinate plane: `bp.draw_section(ax, "xz", 0.0, fs=..., bz=...)`.
+**The standard view of folded surfaces** (C23). `fig, axes = bp.draw_folded_panels(rec.fermi_surfaces(mu), rec.lattice, original=bzp.fermi_surface(tb, level))` draws four cuts: top row k_z = 0 and the top of the new zone (both k_x-k_y), bottom row k_y = 0 (k_x-k_z) and k_x = 0 (k_y-k_z); `ky=` and `kx=` move those two planes, e.g. through pockets off the axes. Each has the new zone in black, the original zone in grey, the original surface dotted and one colour per band. It also accepts the result of `fold`. For a single cut by any coordinate plane: `bp.draw_section(ax, "xz", 0.0, fs=..., bz=...)`.
 
 ## 4. Checks you can rely on
 
