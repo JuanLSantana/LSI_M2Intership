@@ -434,7 +434,7 @@ md.append("*Left: along Γ-M-K-Γ of the original zone, the original band (grey)
 
 md.append("### The standard view: four cuts\n")
 md.append("`draw_folded_panels(surfaces, new_lattice, original=...)` is the standard way to look at folded or "
-          "reconstructed surfaces (CHANGES.md C23): k_z = 0, k_y = 0, the top of the new zone and k_x = 0, each "
+          "reconstructed surfaces (CHANGES.md C23): top row k_z = 0 and the top of the new zone, bottom row k_y = 0 and k_x = 0, each "
           "with the new zone (black), the original zone (grey) and the original surface (dotted). Here NCCO "
           "(`Nd2CuO4.cif`, the 2024 hoppings of section 4) with the (π, π) order, q = (1/2, 1/2, 0) of the "
           "tetragonal cell, at the electron count of the unreconstructed band.\n")
@@ -458,7 +458,7 @@ md.append("")
 for D, fig in panel_figs:
     md.append(f"![NCCO, Δ = {D:g} meV]({save(fig, f'09_ncco_panels_delta{int(D)}.png')})\n")
 md.append("*Band 1 (red): hole pockets around (π/2, π/2); band 2 (green): electron pockets around (π, 0) and the large "
-          "sheet. From Δ = 20 to 100 meV the hole pockets shrink to small slivers.*\n")
+          "sheet. From Δ = 20 to 100 meV the hole pockets shrink to small slivers. The hole pockets sit on the zone diagonals, away from the planes k_x = 0 and k_y = 0, so band 1 appears only in the top row.*\n")
 
 md.append(f"\n*Generated in {time.time() - t_start:.0f} s.*\n")
 (ROOT / "showcase" / "SHOWCASE.md").write_text("\n".join(md), encoding="utf-8")

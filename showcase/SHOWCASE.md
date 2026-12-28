@@ -37,7 +37,7 @@ The nearest neighbour lies along x in this frame. The 2024 tight-binding strings
 
 ## 3. Bringing any k-point into the first zone
 
-`bz.reduce(k)` returns the image of each point inside the zone and, optionally, the integer coordinates n of the reciprocal vector removed (k = k_reduced + n·B). It picks the closest reciprocal lattice point, which is the definition of the zone, instead of testing translated copies of the zone one by one as in 2024. Here 4000 random points from a box 9 × 9 × 3 Å⁻¹ wide: 100% land inside the zone, in 6.6 ms. 200,000 points take 0.40 s.
+`bz.reduce(k)` returns the image of each point inside the zone and, optionally, the integer coordinates n of the reciprocal vector removed (k = k_reduced + n·B). It picks the closest reciprocal lattice point, which is the definition of the zone, instead of testing translated copies of the zone one by one as in 2024. Here 4000 random points from a box 9 × 9 × 3 Å⁻¹ wide: 100% land inside the zone, in 10.6 ms. 200,000 points take 0.45 s.
 
 ![Reduction](figures/02_reduce.png)
 
@@ -125,7 +125,7 @@ Velocities: on every surface above the velocity is perpendicular to the surface 
 
 `brillouinzone/reconstruction.py` builds, for each k of the new zone, the matrix H_ij(k) = ε(k + Q_i) δ_ij + Δ (i ≠ j) and diagonalises it (CHANGES.md R12, C18-C22). The new period comes from the ordering vector: `superlattice_from_ordering(lattice, [(1/3, 1/3, 0)], basis=crystal.conventional)` is the 120° order of PdCrO2 written in the hexagonal setting of Takatsu et al. (2014); the Q_j are generated exactly from it. Here the PdCoO2 lattice and hoppings are used to test the code, with an isotropic gap Δ = 20 meV (the model value of Sunko et al., 2020).
 
-New lattice: M = [[-2, 1, 0], [1, -2, 0], [0, -1, 1]] (N = 3). Ordering vectors (fractional, original reciprocal basis): OrderingVectors(N=3: (0, 0, 0), (-2/3, -1/3, -1/3), (2/3, 1/3, 1/3)); |Q_2| = 1.4629 Å⁻¹ = 4π/(3a). Diagonalising on the 64³ grid of the new zone took 0.8 s. Fermi level for 1 electron per Pd: +561.9 meV with the gap, +569.1 meV without.
+New lattice: M = [[-2, 1, 0], [1, -2, 0], [0, -1, 1]] (N = 3). Ordering vectors (fractional, original reciprocal basis): OrderingVectors(N=3: (0, 0, 0), (-2/3, -1/3, -1/3), (2/3, 1/3, 1/3)); |Q_2| = 1.4629 Å⁻¹ = 4π/(3a). Diagonalising on the 64³ grid of the new zone took 0.7 s. Fermi level for 1 electron per Pd: +561.9 meV with the gap, +569.1 meV without.
 
 | Band | Electrons in it per new cell | Surface area (Å⁻²) | Median \|cos(normal, velocity)\| |
 | --- | --- | --- | --- |
@@ -140,7 +140,7 @@ Full bands below ε_F: 1. Total electrons per original cell: 1.0000.
 
 ### The standard view: four cuts
 
-`draw_folded_panels(surfaces, new_lattice, original=...)` is the standard way to look at folded or reconstructed surfaces (CHANGES.md C23): k_z = 0, k_y = 0, the top of the new zone and k_x = 0, each with the new zone (black), the original zone (grey) and the original surface (dotted). Here NCCO (`Nd2CuO4.cif`, the 2024 hoppings of section 4) with the (π, π) order, q = (1/2, 1/2, 0) of the tetragonal cell, at the electron count of the unreconstructed band.
+`draw_folded_panels(surfaces, new_lattice, original=...)` is the standard way to look at folded or reconstructed surfaces (CHANGES.md C23): top row k_z = 0 and the top of the new zone, bottom row k_y = 0 and k_x = 0, each with the new zone (black), the original zone (grey) and the original surface (dotted). Here NCCO (`Nd2CuO4.cif`, the 2024 hoppings of section 4) with the (π, π) order, q = (1/2, 1/2, 0) of the tetragonal cell, at the electron count of the unreconstructed band.
 
 | Δ (meV) | ε_F (meV) | Electrons per new cell, band by band |
 | --- | --- | --- |
@@ -151,7 +151,7 @@ Full bands below ε_F: 1. Total electrons per original cell: 1.0000.
 
 ![NCCO, Δ = 100 meV](figures/09_ncco_panels_delta100.png)
 
-*Band 1 (red): hole pockets around (π/2, π/2); band 2 (green): electron pockets around (π, 0) and the large sheet. From Δ = 20 to 100 meV the hole pockets shrink to small slivers.*
+*Band 1 (red): hole pockets around (π/2, π/2); band 2 (green): electron pockets around (π, 0) and the large sheet. From Δ = 20 to 100 meV the hole pockets shrink to small slivers. The hole pockets sit on the zone diagonals, away from the planes k_x = 0 and k_y = 0, so band 1 appears only in the top row.*
 
 
-*Generated in 24 s.*
+*Generated in 27 s.*

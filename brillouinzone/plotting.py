@@ -378,8 +378,8 @@ def draw_folded_panels(surfaces, lattice, original=None, original_lattice=None, 
     panel      plane                             drawn in
     =========  ================================  =====================
     [0, 0]     k_z = 0                           k_x, k_y
-    [0, 1]     k_y = 0                           k_x, k_z
-    [1, 0]     k_z = kz_max (top of the zone)    k_x, k_y
+    [0, 1]     k_z = kz_max (top of the zone)    k_x, k_y
+    [1, 0]     k_y = 0                           k_x, k_z
     [1, 1]     k_x = 0                           k_y, k_z
     =========  ================================  =====================
 
@@ -396,7 +396,7 @@ def draw_folded_panels(surfaces, lattice, original=None, original_lattice=None, 
     original : the unfolded ``FermiSurface`` (e.g. ``fermi_surface(tb, level)``), drawn dotted.
     original_lattice : the original lattice (its zone is drawn in grey); defaults to
         ``original.lattice`` when ``original`` is given.
-    kz_max : the k_z of panel [1, 0]. Default: where the k_z axis leaves the new zone
+    kz_max : the k_z of panel [0, 1]. Default: where the k_z axis leaves the new zone
         (``zone_top``), moved down by the height of the tallest triangle (about one grid
         step), so that the plane meets every piece of the surface. The value is in the title.
     axes : a 2 x 2 array of matplotlib axes to draw into; a new figure is made if None.
@@ -417,7 +417,8 @@ def draw_folded_panels(surfaces, lattice, original=None, original_lattice=None, 
         fig, axes = plt.subplots(2, 2, figsize=(11, 10))
     else:
         fig = axes[0, 0].figure
-    panels = [((0, 0), "xy", 0.0), ((0, 1), "xz", 0.0), ((1, 0), "xy", kz_max), ((1, 1), "yz", 0.0)]
+    # top row: the two k_x-k_y cuts; bottom row: the two cuts that contain the k_z axis
+    panels = [((0, 0), "xy", 0.0), ((0, 1), "xy", kz_max), ((1, 0), "xz", 0.0), ((1, 1), "yz", 0.0)]
     for (r, c), plane, value in panels:
         ax = axes[r, c]
         if original_lattice is not None:

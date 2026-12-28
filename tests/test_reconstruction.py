@@ -208,9 +208,9 @@ def test_draw_folded_panels(pdcoo2_tb, gapped):
     original = bzp.fermi_surface(pdcoo2_tb, mu, resolution=32)
     fig, axes = bp.draw_folded_panels(fss, gapped.lattice, original=original)
     titles = [ax.get_title() for ax in axes.ravel()]
-    assert titles[0].startswith("k_z = 0.000") and titles[1].startswith("k_y") and titles[3].startswith("k_x")
+    assert titles[0].startswith("k_z = 0.000") and titles[2].startswith("k_y") and titles[3].startswith("k_x")
     top = bp.zone_top(gapped.lattice.bz)
-    kz = float(titles[2].split("=")[1].split()[0])
+    kz = float(titles[1].split("=")[1].split()[0])
     assert 0.8 * top < kz < top
     # every panel has: two zone outlines, and line collections for the original and each band
     for ax in axes.ravel():
