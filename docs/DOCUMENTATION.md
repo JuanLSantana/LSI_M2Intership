@@ -197,7 +197,7 @@ This is pure relabelling: bands are not coupled and no gaps open (CHANGES.md O2)
 
 ### 3.7 Plotting (`plotting.py`)
 
-`draw_zone(ax3d, bz)`, `draw_surface(ax3d, fs, by=None | "label" | "velocity" | array)`, `equal_3d(ax3d, radius)`, `draw_cut(ax2d, fs, bz, normal, offset, by="label")` for a k_z = 0 cut with the zone section. `k_path(points, labels)` and `draw_bands(ax2d, model, path, level=None, fold_into=None)` for band-structure plots, with or without folding (3.8). See `showcase/make_showcase.py` for complete examples.
+`draw_zone(ax3d, bz)`, `draw_surface(ax3d, fs, by=None | "label" | "velocity" | array)`, `equal_3d(ax3d, radius)`, `draw_cut(ax2d, fs, bz, normal, offset, by="label")` for a k_z = 0 cut with the zone section. `k_path(points, labels)` and `draw_bands(ax2d, model, path, level=None, fold_into=None)` for band-structure plots, with or without folding (3.8). `draw_folded_panels` (four cuts of folded surfaces) and `draw_section` (a cut by any coordinate plane), 3.8. See `showcase/make_showcase.py` for complete examples.
 
 Real-space cells: `draw_cell(ax3d, A, origin)` draws the cell spanned by the rows of `A`. `draw_primitive_in_conventional(ax3d, crystal, pieces=False)` shows the conventional cell as N primitive cells: drawn whole from the N lattice points of the conventional cell (`pieces=False`), or cut into the parts that fill the conventional cell, one colour per primitive cell (`pieces=True`, pieces from `primitive_pieces(lattice, cell)`; each colour adds up to one primitive volume, tested). Tutorial 1, section 4b.
 
@@ -228,6 +228,8 @@ $$ H_{ij}(\mathbf{k}) = \varepsilon(\mathbf{k}+\mathbf{Q}_i)\,\delta_{ij} + (1-\
 **Step 5, the Fermi surfaces.** `surfaces = rec.fermi_surfaces(mu)`: a list with one ordinary `FermiSurface` per band that crosses `mu`, each with `band_index`. They live in the new zone, and everything of 3.5 and 3.7 works on them (`area`, `velocities`, `normal_alignment`, `draw_cut`...). The velocity of band b is Σ_j |ψ_bj|² v(k + Q_j), from the eigenvector ψ_b (Hellmann-Feynman theorem).
 
 **Band-structure plot.** `path = bp.k_path(points, labels)` with Cartesian points (e.g. `np.array([(0, 0, 0), (0.5, 0, 0), (1/3, 1/3, 0), (0, 0, 0)]) @ crystal.conventional.B` for Γ-M-K-Γ), then `bp.draw_bands(ax, tb, path)` (one band), `bp.draw_bands(ax, tb, path, fold_into=new)` (folded copies, no gap) or `bp.draw_bands(ax, rec, path, level=mu)` (reconstructed). Showcase section 8 has the full example.
+
+**The standard view of folded surfaces** (C23). `fig, axes = bp.draw_folded_panels(rec.fermi_surfaces(mu), rec.lattice, original=bzp.fermi_surface(tb, level))` draws four cuts: top row k_z = 0 and the top of the new zone (both k_x-k_y), bottom row k_y = 0 (k_x-k_z) and k_x = 0 (k_y-k_z); `ky=` and `kx=` move those two planes, e.g. through pockets off the axes. Each has the new zone in black, the original zone in grey, the original surface dotted and one colour per band. It also accepts the result of `fold`. For a single cut by any coordinate plane: `bp.draw_section(ax, "xz", 0.0, fs=..., bz=...)`.
 
 ## 4. Checks you can rely on
 
@@ -265,7 +267,7 @@ All in `tests/`, run on the five .cif files where relevant:
 | `brillouinzone/folding.py` | `fold`, `fold_classes`, `supercell_matrix_2d` |
 | `brillouinzone/reconstruction.py` | `superlattice_from_ordering`, `ordering_vectors`, `reduced_basis`, `IsotropicGap`, `Reconstruction`, `ReconstructedBand` |
 | `brillouinzone/plotting.py` | Matplotlib helpers, including `k_path` and `draw_bands` |
-| `tests/` | 69 tests |
+| `tests/` | 72 tests |
 | `showcase/` | `make_showcase.py`, `SHOWCASE.md`, `figures/` |
 | `tutorials/` | Six notebooks with exercises (`README.md` for setup) |
 | `notes/check_2024_rotation_bug.py` | Reproduces CHANGES.md B1 |

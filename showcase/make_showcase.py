@@ -432,6 +432,34 @@ md.append("*Left: along Γ-M-K-Γ of the original zone, the original band (grey)
           "surfaces, one colour per band, in the new zone. With Δ = 0 the reconstructed bands are exactly the "
           "folded copies (test T5).*\n")
 
+md.append("### The standard view: four cuts\n")
+md.append("`draw_folded_panels(surfaces, new_lattice, original=...)` is the standard way to look at folded or "
+          "reconstructed surfaces (CHANGES.md C23): top row k_z = 0 and the top of the new zone, bottom row k_y = 0 and k_x = 0, each "
+          "with the new zone (black), the original zone (grey) and the original surface (dotted). Here NCCO "
+          "(`Nd2CuO4.cif`, the 2024 hoppings of section 4) with the (π, π) order, q = (1/2, 1/2, 0) of the "
+          "tetragonal cell, at the electron count of the unreconstructed band.\n")
+c_n, tb_n, fs_n = cup["NCCO"]
+half = fractions.Fraction(1, 2)
+sl_n = bzp.superlattice_from_ordering(c_n.lattice, [(half, half, 0)], basis=c_n.conventional)
+n_n = fs_n.electrons_per_cell()
+md.append("| Δ (meV) | ε_F (meV) | Electrons per new cell, band by band |")
+md.append("| --- | --- | --- |")
+panel_figs = []
+for D in (20.0, 100.0):
+    rec_n = bzp.Reconstruction(tb_n, sl_n, bzp.IsotropicGap(D))
+    mu_n = rec_n.level_for_electrons(n_n, resolution=64)
+    fss_n = rec_n.fermi_surfaces(mu_n, resolution=64)
+    md.append(f"| {D:g} | {mu_n:+.1f} | " + ", ".join(f"band {f.band_index + 1}: {2 * f.filling:.4f}" for f in fss_n) + " |")
+    fig, _ = bp.draw_folded_panels(fss_n, rec_n.lattice, original=fs_n,
+                                   title=f"NCCO, (π, π) order, isotropic gap Δ = {D:g} meV, ε_F = {mu_n:+.1f} meV")
+    fig.tight_layout()
+    panel_figs.append((D, fig))
+md.append("")
+for D, fig in panel_figs:
+    md.append(f"![NCCO, Δ = {D:g} meV]({save(fig, f'09_ncco_panels_delta{int(D)}.png')})\n")
+md.append("*Band 1 (red): hole pockets around (π/2, π/2); band 2 (green): electron pockets around (π, 0) and the large "
+          "sheet. From Δ = 20 to 100 meV the hole pockets shrink to small slivers. The hole pockets sit on the zone diagonals, away from the planes k_x = 0 and k_y = 0, so band 1 appears only in the top row.*\n")
+
 md.append(f"\n*Generated in {time.time() - t_start:.0f} s.*\n")
 (ROOT / "showcase" / "SHOWCASE.md").write_text("\n".join(md), encoding="utf-8")
 print("wrote showcase/SHOWCASE.md and", len(list(FIG.glob('*.png'))), "figures")

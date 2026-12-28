@@ -14,6 +14,7 @@ The 2024 code itself (`m2_2024/`) has not been edited. Everything new is in `bri
 
 | Date | Entries | What |
 | --- | --- | --- |
+| 2026-12-28 | R13, C23 | Four-panel view of folded surfaces (`draw_folded_panels`), asked by JLo as the standard way to plot them; NCCO examples at Δ = 20 and 100 meV in the showcase; 3 tests |
 | 2026-12-28 | R12, C18-C22, O2-O4 | First prototype of the reconstruction with gaps (design approved by JLo on 28 December, Steps 1 to 5, isotropic gap): new module `brillouinzone/reconstruction.py`, band-structure plot in `plotting.py`, 14 tests, showcase section 8 |
 | 2026-12-21 | R11, C17 | After JLo's questions on tutorial 2: energy scale for tight-binding models (`scale=`), version 0.3.0; tutorial 2 explains units, the velocity formula and the bend of the cuprate contour in exercise 6 |
 | 2026-12-21 | R10 | Package version 0.2.0; every tutorial prints which copy of the package it loaded; troubleshooting section for VS Code; fresh-install check on Python 3.12 to 3.14 |
@@ -70,6 +71,8 @@ The 2024 code itself (`m2_2024/`) has not been edited. Everything new is in `bri
 - New tests `tests/test_reconstruction.py` (14 tests, numbered T1 to T8 as on the design page; 69 tests in all).
 - Showcase section 8 and figure `08_reconstruction.png`. Figures 01 to 07 regenerate byte-identical.
 - Not done yet, on purpose (D1): unfolded weights in plots, orbit areas, the k-dependent gap, spin, PdCrO2 itself, a tutorial. `ReconstructedBand.weights` exists because the velocity needs it.
+
+**R13. Four-panel view of folded surfaces** (2026-12-28, asked by JLo as "the go-to way to plot folded surfaces"). New functions at the end of `brillouinzone/plotting.py` (C23); 3 new tests in `tests/test_reconstruction.py` (72 tests in all); showcase section 8, "The standard view: four cuts", with NCCO at Δ = 20 and 100 meV (figures `09_ncco_panels_delta20.png`, `09_ncco_panels_delta100.png`). Figures 01 to 08 regenerate byte-identical.
 
 ## B. Bugs and problems found in the 2024 code
 
@@ -179,6 +182,13 @@ The 2024 code itself (`m2_2024/`) has not been edited. Everything new is in `bri
 **C21. Diagonalise once, store eigenvalues only.** `Reconstruction.on_grid(resolution)` diagonalises H on the fractional grid of the new lattice (same grid as `fermi_surface`) with `numpy.linalg.eigh`, in chunks of 50,000 k points, and keeps only the eigenvalues (n₁, n₂, n₃, N). `fermi_surfaces(level)` runs marching cubes on each stored band with the same steps as `fermi_surface`; changing the level never diagonalises again. Eigenvectors are computed only at the vertices, for velocities (Hellmann-Feynman: v_b = Σ_j |ψ_bj|² v(k + Q_j), exact for a k-independent coupling, tested against finite differences). Those five lines of `fermi_surface` are repeated in `fermi_surfaces` rather than shared, to leave `fermisurface.py` untouched; they could be shared later. With Δ = 0 the sorted bands have sharp edges where copies cross, and marching cubes cuts those corners: the total area is 2.5% below the folded area at resolution 48, converging with the grid (test T5 allows 4%). With a gap the bands are smooth and the velocities are normal to the surfaces to better than 1 part in 10⁴.
 
 **C22. Band-structure (spaghetti) plot, with and without folding (D4).** In `plotting.py`: `k_path(points, labels)` samples straight segments between Cartesian k points (distance in Å⁻¹, so slopes are velocities); `draw_bands(ax, model, path, level=None, fold_into=None)` draws one band (`TightBinding`), the N folded copies of a band without gap (`fold_into=superlattice`), or the N bands of a `Reconstruction`. Tested: the unfolded band is one of the folded copies, and Δ = 0 draws exactly the folded copies.
+
+**C23. `draw_folded_panels`: four cuts of folded surfaces (JLo's layout).** Panels [0, 0] k_z = 0 (k_x, k_y), [0, 1] top of the new zone (k_x, k_y), [1, 0] k_y = 0 (k_x, k_z), [1, 1] k_x = 0 (k_y, k_z). JLo first asked for [0, 1] and [1, 0] the other way round, then swapped them the same day, before the merge, so that the top row holds the two k_x-k_y cuts and the bottom row the two cuts containing k_z. Each shows the new zone in black, the original zone in grey, the original surface as a dotted black line (lw 0.8) and the folded or reconstructed surfaces, one colour per band (`band_index`). It works with `Reconstruction.fermi_surfaces` and with `fold` (no gaps). Supporting functions:
+- `ky=`, `kx=` (default 0) move the bottom-row planes, to cut through pockets that sit away from the axes. JLo asked for it to see the k_z dispersion of the NCCO (π/2, π/2) hole pockets, which the planes k_x = 0 and k_y = 0 never meet (they stay at least 0.29 Å⁻¹ away at Δ = 20 meV). The zone's own largest k_y is a corner (0.879 Å⁻¹ for NCCO), so the useful value is the pocket centre, π/(2a) = 0.398 Å⁻¹.
+- `draw_section(ax, plane, value, fs, bz)`: a cut by any coordinate plane ("xy", "xz", "yz"), drawn in that plane's own axes. `draw_cut` only draws planes perpendicular to z and is unchanged.
+- `chain_segments(segs)`: joins the segments of `FermiSurface.slice` into continuous lines. Needed because a dotted style on thousands of separate tiny segments restarts its pattern on each one and looks broken. Also the first step towards orbit areas (design Step 8).
+- `zone_top(bz)`: where the k_z axis leaves the zone.
+- "Top of the zone" is drawn one triangle height (about one grid step) below `zone_top`, and the value is printed in the panel title. Exactly at the face the plane met only half of the surface (the NCCO cut came out as broken dashes), because triangles cut by a zone face are moved whole to one side or the other (`move_faces_into_zone`).
 
 ## F. Bugs found in the rewrite
 
